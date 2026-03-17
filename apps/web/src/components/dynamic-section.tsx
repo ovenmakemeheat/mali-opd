@@ -91,15 +91,30 @@ const collectedParams = [
 	{ label: "Temperature", value: "36.8 °C" },
 	{ label: "Weight", value: "65 kg" },
 	{ label: "Height", value: "170 cm" },
+	{ label: "1Blood Pressure", value: "120/80 mmHg" },
+	{ label: "1Heart Rate", value: "72 bpm" },
+	{ label: "1Temperature", value: "36.8 °C" },
+	{ label: "1Weight", value: "65 kg" },
+	{ label: "1Height", value: "170 cm" },
+	{ label: "2Blood Pressure", value: "120/80 mmHg" },
+	{ label: "2Heart Rate", value: "72 bpm" },
+	{ label: "2Temperature", value: "36.8 °C" },
+	{ label: "2Weight", value: "65 kg" },
+	{ label: "2Height", value: "170 cm" },
+	{ label: "3Blood Pressure", value: "120/80 mmHg" },
+	{ label: "3Heart Rate", value: "72 bpm" },
+	{ label: "3Temperature", value: "36.8 °C" },
+	{ label: "3Weight", value: "65 kg" },
+	{ label: "3Height", value: "170 cm" },
 ];
 
 export function DynamicSection() {
 	const [selected, setSelected] = useState<Suggestion>(suggestions[0]);
 
 	return (
-		<div className="flex h-full w-full flex-row gap-4">
+		<div className="flex min-h-0 w-full flex-1 flex-row gap-4">
 			{/* Column 1: Collected Parameters */}
-			<Card className="w-1/4" size="sm">
+			<Card className="flex min-h-0 w-1/4 flex-col" size="sm">
 				<CardHeader>
 					<CardTitle className="flex items-center justify-between">
 						<div>ข้อมูลที่เก็บแล้ว</div>
@@ -129,7 +144,7 @@ export function DynamicSection() {
 						</DropdownMenu>
 					</CardTitle>
 				</CardHeader>
-				<CardContent>
+				<CardContent className="overflow-y-auto">
 					{collectedParams.map((param) => (
 						<div
 							className="flex items-baseline justify-between border-border border-b border-dashed py-4 last:border-0"
