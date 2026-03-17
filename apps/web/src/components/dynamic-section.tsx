@@ -144,7 +144,7 @@ export function DynamicSection() {
 						</DropdownMenu>
 					</CardTitle>
 				</CardHeader>
-				<CardContent className="overflow-y-auto">
+				<CardContent className="overflow-y-auto overscroll-contain">
 					{collectedParams.map((param) => (
 						<div
 							className="flex items-baseline justify-between border-border border-b border-dashed py-4 last:border-0"
@@ -166,7 +166,7 @@ export function DynamicSection() {
 				</CardHeader>
 				<CardContent className="flex min-h-0 flex-1 gap-4">
 					{/* Left 2/3: suggestion list */}
-					<div className="flex w-2/3 flex-col overflow-y-auto">
+					<div className="flex w-2/3 flex-col overflow-y-auto overscroll-contain">
 						{suggestions.map((s) => {
 							const isActive = s.keyword === selected.keyword;
 							return (
@@ -194,7 +194,7 @@ export function DynamicSection() {
 					<div className="w-px shrink-0 bg-border" />
 
 					{/* Right 1/3: detail panel */}
-					<div className="flex w-1/3 flex-col gap-3 overflow-y-auto py-4">
+					<div className="flex w-1/3 flex-col gap-3 overflow-y-auto overscroll-contain py-4">
 						<div className="flex items-start gap-2 border-border border-b border-dashed pb-3">
 							<selected.Icon className="mt-0.5 h-5 w-5 shrink-0" />
 							<p className="font-medium text-sm leading-snug">
