@@ -10,31 +10,39 @@ const geistMono = Geist_Mono({
 	subsets: ["latin"],
 });
 
-const ibmPlexSansThai = localFont({
+const sarabun = localFont({
 	src: [
 		{
-			path: "../fonts/IBM_Plex_Sans_Thai/IBMPlexSansThai-ExtraLight.ttf",
+			path: "../fonts/Sarabun/Sarabun-Thin.ttf",
+			weight: "100",
+		},
+		{
+			path: "../fonts/Sarabun/Sarabun-ExtraLight.ttf",
 			weight: "200",
 		},
 		{
-			path: "../fonts/IBM_Plex_Sans_Thai/IBMPlexSansThai-Light.ttf",
+			path: "../fonts/Sarabun/Sarabun-Light.ttf",
 			weight: "300",
 		},
 		{
-			path: "../fonts/IBM_Plex_Sans_Thai/IBMPlexSansThai-Regular.ttf",
+			path: "../fonts/Sarabun/Sarabun-Regular.ttf",
 			weight: "400",
 		},
 		{
-			path: "../fonts/IBM_Plex_Sans_Thai/IBMPlexSansThai-Medium.ttf",
+			path: "../fonts/Sarabun/Sarabun-Medium.ttf",
 			weight: "500",
 		},
 		{
-			path: "../fonts/IBM_Plex_Sans_Thai/IBMPlexSansThai-SemiBold.ttf",
+			path: "../fonts/Sarabun/Sarabun-SemiBold.ttf",
 			weight: "600",
 		},
 		{
-			path: "../fonts/IBM_Plex_Sans_Thai/IBMPlexSansThai-Bold.ttf",
+			path: "../fonts/Sarabun/Sarabun-Bold.ttf",
 			weight: "700",
+		},
+		{
+			path: "../fonts/Sarabun/Sarabun-ExtraBold.ttf",
+			weight: "800",
 		},
 	],
 	variable: "--font-sans",
@@ -59,7 +67,7 @@ export default function RootLayout({
 	return (
 		<html lang="en" suppressHydrationWarning>
 			<body
-				className={`${ibmPlexSansThai.variable} ${geistMono.variable} ${syne.variable} antialiased`}
+				className={`${sarabun.variable} ${geistMono.variable} ${syne.variable} antialiased`}
 			>
 				<Providers>
 					<div className="grid h-svh grid-rows-[auto_1fr]">
