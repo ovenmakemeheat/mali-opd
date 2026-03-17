@@ -1,5 +1,6 @@
 "use client";
 
+import { ChatDrawer } from "@/components/chat-drawer";
 import { DynamicSection } from "@/components/dynamic-section";
 import { MessageDrawer } from "@/components/message-drawer";
 import { StaticSection } from "@/components/static-section";
@@ -31,6 +32,7 @@ export default function Page() {
 					</TabsContent>
 				</Tabs>
 			</div>
+			<ChatDrawer />
 		</div>
 	);
 }
