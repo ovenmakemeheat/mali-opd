@@ -104,10 +104,10 @@ export function DynamicSection() {
 					<CardTitle className="flex items-center justify-between">
 						<div>ข้อมูลที่เก็บแล้ว</div>
 						<DropdownMenu>
-							<DropdownMenuTrigger>
-								<Button size={"sm"} variant={"outline"}>
-									+
-								</Button>
+							<DropdownMenuTrigger
+								render={<Button size={"sm"} variant={"outline"} />}
+							>
+								+
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="end" className="w-20">
 								<DropdownMenuGroup>
