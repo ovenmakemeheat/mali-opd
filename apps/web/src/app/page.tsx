@@ -16,12 +16,14 @@ import { MOCKUP_MODE } from "@/lib/config";
 import { getPatientList } from "@/services";
 import { getMockConsultationState } from "@/services/mock";
 import { useConsultationStore } from "@/store/consultation";
+import { useSettingsStore } from "@/store/settings";
 import type { PatientInfo } from "@/types";
 
 function PatientSelectScreen() {
 	const startSession = useConsultationStore((s) => s.startSession);
 	const isProcessing = useConsultationStore((s) => s.isProcessing);
 	const error = useConsultationStore((s) => s.error);
+	const t = useSettingsStore((s) => s.t);
 
 	const [patients, setPatients] = useState<PatientInfo[]>([]);
 	const [name, setName] = useState("");
@@ -52,13 +54,13 @@ function PatientSelectScreen() {
 		<div className="flex h-full items-center justify-center bg-background">
 			<div className="flex w-80 flex-col gap-6">
 				<div>
-					<h1 className="font-semibold text-lg">เริ่มการตรวจ OPD</h1>
-					<p className="text-muted-foreground text-sm">เลือกผู้ป่วยหรือเพิ่มใหม่</p>
+					<h1 className="font-semibold text-lg">{t.startConsultation}</h1>
+					<p className="text-muted-foreground text-sm">{t.selectOrAdd}</p>
 				</div>
 
 				{patients.length > 0 && (
 					<div className="flex flex-col gap-1">
-						<p className="font-medium text-sm">ผู้ป่วยที่มีในระบบ</p>
+						<p className="font-medium text-sm">{t.existingPatients}</p>
 						{patients.map((p) => (
 							<button
 								className="flex w-full items-center justify-between rounded border border-border px-3 py-2 text-left text-sm hover:bg-muted/50 disabled:opacity-50"
@@ -69,7 +71,7 @@ function PatientSelectScreen() {
 							>
 								<span>{p.name}</span>
 								<span className="text-muted-foreground text-xs">
-									{p.age ? `${p.age} ปี` : ""}
+									{p.age ? `${p.age} ${t.yearsUnit}` : ""}
 									{p.gender ? ` · ${p.gender}` : ""}
 								</span>
 							</button>
@@ -78,28 +80,28 @@ function PatientSelectScreen() {
 				)}
 
 				<div className="flex flex-col gap-2">
-					<p className="font-medium text-sm">ผู้ป่วยใหม่</p>
+					<p className="font-medium text-sm">{t.newPatient}</p>
 					<div className="flex flex-col gap-1.5">
-						<Label htmlFor="patient-name">ชื่อ-นามสกุล</Label>
+						<Label htmlFor="patient-name">{t.patientName}</Label>
 						<Input
 							id="patient-name"
 							onChange={(e) => setName(e.target.value)}
-							placeholder="ชื่อผู้ป่วย"
+							placeholder={t.patientNamePlaceholder}
 							value={name}
 						/>
 					</div>
 					<div className="flex flex-col gap-1.5">
-						<Label htmlFor="patient-age">อายุ</Label>
+						<Label htmlFor="patient-age">{t.age}</Label>
 						<Input
 							id="patient-age"
 							onChange={(e) => setAge(e.target.value)}
-							placeholder="อายุ"
+							placeholder={t.agePlaceholder}
 							type="number"
 							value={age}
 						/>
 					</div>
 					<Button disabled={!name.trim() || isProcessing} onClick={handleNew}>
-						{isProcessing ? "กำลังเริ่ม…" : "เริ่มการตรวจ"}
+						{isProcessing ? t.startingBtn : t.startBtn}
 					</Button>
 				</div>
 
@@ -111,6 +113,7 @@ function PatientSelectScreen() {
 
 function ConsultationPage() {
 	const [mounted, setMounted] = useState(false);
+	const t = useSettingsStore((s) => s.t);
 	const startSession = useConsultationStore((s) => s.startSession);
 	const sessionId = useConsultationStore((s) => s.sessionId);
 	const phase = useConsultationStore((s) => s.phase);
@@ -163,9 +166,9 @@ function ConsultationPage() {
 			<div className="flex max-h-full min-h-0 flex-1 flex-col px-4 py-1">
 				<Tabs className="flex min-h-0 flex-1 flex-col" defaultValue="tab1">
 					<TabsList>
-						<TabsTrigger value="tab1">มะลิ</TabsTrigger>
-						<TabsTrigger value="tab2">จดบันทึก</TabsTrigger>
-						<TabsTrigger value="tab3">Knowledge Base</TabsTrigger>
+						<TabsTrigger value="tab1">{t.tabMali}</TabsTrigger>
+						<TabsTrigger value="tab2">{t.tabNote}</TabsTrigger>
+						<TabsTrigger value="tab3">{t.tabKB}</TabsTrigger>
 					</TabsList>
 					<TabsContent className="flex min-h-0 flex-1 flex-col" value="tab1">
 						<div className="flex min-h-0 flex-1 flex-col gap-4 py-1">

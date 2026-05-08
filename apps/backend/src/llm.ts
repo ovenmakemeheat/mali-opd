@@ -18,9 +18,15 @@ const MODEL = process.env.OPENROUTER_MODEL ?? "google/gemini-2.5-flash-lite";
 
 // ─── Transcription ────────────────────────────────────────────────────────────
 
-const TRANSCRIPTION_SYSTEM = `You are a clinical AI assistant helping doctors during OPD consultations.
+function buildTranscriptionSystem(lang: "th" | "en"): string {
+	const langInstruction =
+		lang === "th"
+			? "Respond in Thai language for all text fields (diagnosis names, questions, evidence text, etc.)."
+			: "Respond in English for all text fields.";
+	return `You are a clinical AI assistant helping doctors during OPD consultations.
 You have access to the accumulated knowledge base from this session. Use it to improve your analysis over time.
 Given a new transcript snippet, extract structured clinical information that builds on what's already known.
+${langInstruction}
 Respond ONLY with valid JSON — no markdown fences, no explanation, just the raw JSON object.
 
 Required JSON shape:
@@ -31,11 +37,13 @@ Required JSON shape:
   "differentials": [{ "id": string, "diagnosis": string, "confidence": number (0.0–1.0), "supportingEvidence": [{ "text": string, "evidenceId": string }], "missingEvidence": [{ "text": string, "priority": "high"|"medium"|"low", "mappedQuestion": string }] }],
   "checklistUpdates": [{ "id": string, "question": string, "category": string, "status": "answered"|"partial"|"not_asked", "answer": string|null, "evidenceId": string }]
 }`;
+}
 
 export async function processTranscriptionWithLLM(
 	kb: KnowledgeBase,
 	newText: string,
-	evidenceId: string
+	evidenceId: string,
+	llmLanguage: "th" | "en" = "th"
 ): Promise<Omit<AIResponse, "evidences">> {
 	const patientCtx = `Patient: age ${kb.entries.length > 0 ? "on file" : "unknown"}.`;
 
@@ -56,7 +64,7 @@ Based on the full knowledge base above and this new snippet, produce updated cli
 		model: MODEL,
 		response_format: { type: "json_object" },
 		messages: [
-			{ role: "system", content: TRANSCRIPTION_SYSTEM },
+			{ role: "system", content: buildTranscriptionSystem(llmLanguage) },
 			{ role: "user", content: `${patientCtx}\n\n${prompt}` },
 		],
 	});
@@ -89,13 +97,18 @@ Based on the full knowledge base above and this new snippet, produce updated cli
 
 // ─── Chat ─────────────────────────────────────────────────────────────────────
 
-const CHAT_SYSTEM = `You are a clinical AI assistant. A doctor is asking a question about their current patient during an OPD consultation.
-Answer concisely and clinically. Base your answer on the full session knowledge base provided. Do not speculate beyond the available data.`;
+function buildChatSystem(lang: "th" | "en"): string {
+	const langInstruction =
+		lang === "th" ? " Respond in Thai." : " Respond in English.";
+	return `You are a clinical AI assistant. A doctor is asking a question about their current patient during an OPD consultation.
+Answer concisely and clinically. Base your answer on the full session knowledge base provided. Do not speculate beyond the available data.${langInstruction}`;
+}
 
 export async function answerChatWithLLM(
 	session: ConsultationState,
 	kb: KnowledgeBase,
-	question: string
+	question: string,
+	llmLanguage: "th" | "en" = "th"
 ): Promise<string> {
 	const patientCtx = session.patient
 		? `Patient: ${session.patient.name}, ${session.patient.age ?? "?"} y/o ${session.patient.gender ?? ""}. History: ${session.patient.history.join(", ") || "none"}.`
@@ -104,7 +117,7 @@ export async function answerChatWithLLM(
 	const response = await client.chat.completions.create({
 		model: MODEL,
 		messages: [
-			{ role: "system", content: CHAT_SYSTEM },
+			{ role: "system", content: buildChatSystem(llmLanguage) },
 			{
 				role: "user",
 				content: `${patientCtx}\n\n${buildKnowledgeBaseContext(kb)}\n\nDoctor's question: ${question}`,

@@ -150,7 +150,8 @@ export async function processTranscription(
 	const llmResult = await processTranscriptionWithLLM(
 		kb,
 		input.text,
-		evidence.id
+		evidence.id,
+		(input.llmLanguage ?? "th") as "th" | "en"
 	);
 
 	// Ingest LLM output into knowledge base

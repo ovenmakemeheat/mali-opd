@@ -140,14 +140,14 @@ export function startHybridRecording(callbacks: {
 		}
 
 		// --- Web Speech API: drives interim display and triggers flush ---
+		type AnyWindow = Window &
+			typeof globalThis & {
+				SpeechRecognition?: new () => SpeechRecognition;
+				webkitSpeechRecognition?: new () => SpeechRecognition;
+			};
 		const SpeechRecognitionAPI =
-			(window as Window & typeof globalThis).SpeechRecognition ??
-			(
-				window as Window &
-					typeof globalThis & {
-						webkitSpeechRecognition?: typeof SpeechRecognition;
-					}
-			).webkitSpeechRecognition;
+			(window as AnyWindow).SpeechRecognition ??
+			(window as AnyWindow).webkitSpeechRecognition;
 
 		if (!SpeechRecognitionAPI) {
 			callbacks.onError(
@@ -166,7 +166,7 @@ export function startHybridRecording(callbacks: {
 			rec.interimResults = true;
 			rec.lang = navigator.language || "en-US";
 
-			rec.onresult = (event) => {
+			rec.onresult = (event: SpeechRecognitionEvent) => {
 				let interim = "";
 				for (let i = event.resultIndex; i < event.results.length; i++) {
 					const result = event.results[i];

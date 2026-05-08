@@ -26,6 +26,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConsultationStore } from "@/store/consultation";
+import { useSettingsStore } from "@/store/settings";
 import type { DifferentialDiagnosis } from "@/types";
 import { Button } from "./ui/button";
 import {
@@ -114,6 +115,7 @@ export function DynamicSection() {
 	const differentials = useConsultationStore((s) => s.differentials);
 	const isProcessing = useConsultationStore((s) => s.isProcessing);
 	const processingStage = useConsultationStore((s) => s.processingStage);
+	const t = useSettingsStore((s) => s.t);
 
 	const suggestions: Suggestion[] = suggestedQuestions.map((q, i) => {
 		const isRedFlag = RED_FLAG_REGEX.test(q);
@@ -158,7 +160,7 @@ export function DynamicSection() {
 			<Card className="flex min-h-0 w-1/4 flex-col" size="sm">
 				<CardHeader>
 					<CardTitle className="flex items-center justify-between">
-						<div>ข้อมูลที่เก็บแล้ว</div>
+						<div>{t.collectedData}</div>
 						<div className="flex items-center gap-1">
 							{editingParams ? (
 								<>
@@ -197,7 +199,7 @@ export function DynamicSection() {
 								</DropdownMenuTrigger>
 								<DropdownMenuContent align="end" className="w-44">
 									<DropdownMenuGroup>
-										<DropdownMenuLabel>เพิ่มข้อมูล</DropdownMenuLabel>
+										<DropdownMenuLabel>{t.addData}</DropdownMenuLabel>
 										<DropdownMenuItem>
 											<Activity className="mr-2 h-4 w-4" />
 											Vital Signs
@@ -262,7 +264,7 @@ export function DynamicSection() {
 				<CardHeader>
 					<CardTitle className="flex items-center justify-between gap-2">
 						<div className="flex items-center gap-2">
-							คำแนะนำ
+							{t.suggestions}
 							{isProcessing && (
 								<Loader2 className="size-3.5 animate-spin text-muted-foreground" />
 							)}
@@ -279,7 +281,7 @@ export function DynamicSection() {
 						<div className="flex flex-1 items-center justify-center">
 							<div className="flex flex-col items-center gap-1">
 								<p className="text-muted-foreground text-sm italic">
-									{isProcessing ? "กำลังวิเคราะห์…" : "เริ่มบันทึกเพื่อรับคำแนะนำ"}
+									{isProcessing ? t.analyzing : t.startRecording}
 								</p>
 								{processingStage && (
 									<p className="animate-pulse text-muted-foreground/70 text-xs">

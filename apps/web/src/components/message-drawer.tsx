@@ -3,6 +3,7 @@
 import { AudioLines, Loader2, Mic, MicOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useConsultationStore } from "@/store/consultation";
+import { useSettingsStore } from "@/store/settings";
 
 export function MessageDrawer() {
 	const [open, setOpen] = useState(true);
@@ -18,6 +19,7 @@ export function MessageDrawer() {
 	const sttProvider = useConsultationStore((s) => s.sttProvider);
 	const setSttProvider = useConsultationStore((s) => s.setSttProvider);
 	const processingStage = useConsultationStore((s) => s.processingStage);
+	const t = useSettingsStore((s) => s.t);
 
 	// Build a map: evidenceId -> diagnosis names that cite it as supporting evidence
 	const evidenceTagMap = useMemo(() => {
@@ -48,9 +50,11 @@ export function MessageDrawer() {
 			>
 				<div className="flex h-full w-64 flex-col bg-card ring-1 ring-foreground/10">
 					<div className="flex items-center justify-between border-b px-3 py-2">
-						<span className="font-medium text-sm">Transcript</span>
+						<span className="font-medium text-sm">{t.transcript}</span>
 						<button
-							aria-label={isRecording ? "Stop recording" : "Start recording"}
+							aria-label={
+								isRecording ? t.stop + " recording" : t.record + " recording"
+							}
 							className={`flex items-center gap-1.5 rounded px-2 py-1 text-xs transition-colors disabled:opacity-50 ${
 								isRecording
 									? "bg-destructive/10 text-destructive hover:bg-destructive/20"
@@ -63,18 +67,16 @@ export function MessageDrawer() {
 							{isProcessing && <Loader2 className="size-3 animate-spin" />}
 							{!isProcessing && isRecording && <MicOff className="size-3" />}
 							{!(isProcessing || isRecording) && <Mic className="size-3" />}
-							{isProcessing && "Processing…"}
-							{!isProcessing && isRecording && "Stop"}
-							{!(isProcessing || isRecording) && "Record"}
+							{isProcessing && t.processing}
+							{!isProcessing && isRecording && t.stop}
+							{!(isProcessing || isRecording) && t.record}
 						</button>
 					</div>
 
 					<div className="flex-1 overflow-y-auto overscroll-contain px-3 py-3">
 						{!hasContent ? (
 							<p className="text-muted-foreground text-sm italic">
-								{isRecording
-									? "Listening…"
-									: "Press Record to start transcription."}
+								{isRecording ? t.listening : t.pressRecord}
 							</p>
 						) : (
 							<div className="space-y-2">
@@ -102,7 +104,7 @@ export function MessageDrawer() {
 															))
 														) : (
 															<span className="text-muted-foreground/50 text-xs italic">
-																no linked diagnosis
+																{t.noLinkedDiagnosis}
 															</span>
 														)}
 													</div>
@@ -151,11 +153,13 @@ export function MessageDrawer() {
 							<div className="flex items-center gap-1.5">
 								<span className="h-1.5 w-1.5 animate-pulse rounded-full bg-destructive" />
 								<span className="text-muted-foreground text-xs">
-									Listening…
+									{t.listening}
 								</span>
 							</div>
 						) : (
-							<span className="text-muted-foreground text-xs">STT</span>
+							<span className="text-muted-foreground text-xs">
+								{t.sttLabel}
+							</span>
 						)}
 						<select
 							className="rounded border border-border bg-background px-2 py-0.5 text-xs text-foreground disabled:opacity-50"
@@ -167,9 +171,9 @@ export function MessageDrawer() {
 							}
 							value={sttProvider}
 						>
-							<option value="webspeech">Web Speech API</option>
-							<option value="hybrid">Hybrid (Realtime + Whisper)</option>
-							<option value="whisper">Whisper Only</option>
+							<option value="webspeech">{t.sttWebSpeech}</option>
+							<option value="hybrid">{t.sttHybrid}</option>
+							<option value="whisper">{t.sttWhisper}</option>
 						</select>
 					</div>
 				</div>

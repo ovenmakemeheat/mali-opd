@@ -7,6 +7,7 @@ import {
 } from "@/services";
 import type { WhisperSession } from "@/services/stt";
 import { startHybridRecording, startWhisperRecording } from "@/services/stt";
+import { useSettingsStore } from "@/store/settings";
 import type {
 	AIResponse,
 	ChecklistItem,
@@ -114,7 +115,12 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 		set({ isProcessing: true, processingStage: "Reading transcript…" });
 		try {
 			set({ processingStage: "Extracting clinical facts…" });
-			const response = await processTranscriptionService({ sessionId, text });
+			const llmLanguage = useSettingsStore.getState().llmLanguage;
+			const response = await processTranscriptionService({
+				sessionId,
+				text,
+				llmLanguage,
+			});
 			set({ processingStage: "Updating differentials…" });
 			// Patch the last transcript segment with evidenceId from response
 			const evidenceId = response.evidences?.[0]?.id;

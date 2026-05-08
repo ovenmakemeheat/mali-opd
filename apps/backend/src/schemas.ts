@@ -91,6 +91,7 @@ export const SessionCreateSchema = z.object({
 export const TranscriptionInputSchema = z.object({
 	sessionId: z.string(),
 	text: z.string().min(1),
+	llmLanguage: z.enum(["th", "en"]).optional(),
 });
 
 export const ChatInputSchema = z.object({
