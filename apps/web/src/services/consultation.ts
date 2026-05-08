@@ -72,3 +72,7 @@ export function chatSession(input: {
 		{ question: input.question }
 	);
 }
+
+export function getKnowledgeBase(sessionId: string): Promise<unknown> {
+	return apiClient.get(`/sessions/${sessionId}/knowledge`);
+}

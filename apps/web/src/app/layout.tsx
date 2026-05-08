@@ -68,6 +68,7 @@ export default function RootLayout({
 		<html lang="en" suppressHydrationWarning>
 			<body
 				className={`${sarabun.variable} ${geistMono.variable} ${syne.variable} antialiased`}
+				suppressHydrationWarning
 			>
 				<Providers>
 					<div className="grid h-svh grid-rows-[auto_1fr]">

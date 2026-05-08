@@ -1,3 +1,9 @@
+import {
+	deleteKnowledgeBase,
+	getKnowledgeBase,
+	ingestIntoKnowledgeBase,
+	initKnowledgeBase,
+} from "./knowledge-base";
 import { answerChatWithLLM, processTranscriptionWithLLM } from "./llm";
 import type {
 	AIResponse,
@@ -103,6 +109,8 @@ export function createSession(input: SessionCreate): ConsultationState {
 		updatedAt: now,
 	};
 	sessions.set(session.sessionId, session);
+	// Init knowledge base for this session
+	initKnowledgeBase(session.sessionId, DEFAULT_CHECKLIST);
 	return session;
 }
 
@@ -111,6 +119,7 @@ export function getSession(sessionId: string): ConsultationState | undefined {
 }
 
 export function deleteSession(sessionId: string): boolean {
+	deleteKnowledgeBase(sessionId);
 	return sessions.delete(sessionId);
 }
 
@@ -118,9 +127,10 @@ export async function processTranscription(
 	input: TranscriptionInput
 ): Promise<AIResponse | null> {
 	const session = sessions.get(input.sessionId);
-	if (!session) {
-		return null;
-	}
+	if (!session) return null;
+
+	const kb = getKnowledgeBase(input.sessionId);
+	if (!kb) return null;
 
 	const now = new Date().toISOString();
 	const evidence: Evidence = {
@@ -136,11 +146,21 @@ export async function processTranscription(
 		timestamp: now,
 	};
 
-	// Call LLM with current session context + new transcript
+	// LLM sees the full knowledge base — learns cumulatively
 	const llmResult = await processTranscriptionWithLLM(
-		session,
+		kb,
 		input.text,
 		evidence.id
+	);
+
+	// Ingest LLM output into knowledge base
+	ingestIntoKnowledgeBase(
+		input.sessionId,
+		evidence,
+		llmResult.extractedSymptoms,
+		llmResult.clinicalFacts,
+		llmResult.differentials,
+		llmResult.checklistUpdates
 	);
 
 	const response: AIResponse = {
@@ -148,19 +168,14 @@ export async function processTranscription(
 		...llmResult,
 	};
 
-	// Persist into in-memory session state
+	// Update session state from knowledge base
+	const updatedKb = getKnowledgeBase(input.sessionId)!;
 	session.evidences.push(evidence);
 	session.transcriptSegments.push(transcriptSegment);
-	session.symptoms = mergeById(session.symptoms, llmResult.extractedSymptoms);
-	session.clinicalFacts = [
-		...session.clinicalFacts,
-		...llmResult.clinicalFacts,
-	];
-	session.checklist = mergeChecklist(
-		session.checklist,
-		llmResult.checklistUpdates
-	);
-	session.differentials = llmResult.differentials;
+	session.symptoms = updatedKb.symptoms;
+	session.clinicalFacts = updatedKb.clinicalFacts;
+	session.checklist = updatedKb.checklist;
+	session.differentials = updatedKb.differentials;
 	session.suggestedQuestions = llmResult.suggestedQuestions;
 	session.updatedAt = now;
 
@@ -172,44 +187,12 @@ export async function answerChat(
 	question: string
 ): Promise<string | null> {
 	const session = sessions.get(sessionId);
-	if (!session) {
-		return null;
-	}
-	return answerChatWithLLM(session, question);
-}
+	if (!session) return null;
 
-function mergeById<T extends { id?: string; name?: string }>(
-	existing: T[],
-	next: T[]
-): T[] {
-	const map = new Map<string, T>();
-	for (const item of existing) {
-		const key = item.id ?? item.name;
-		if (key) {
-			map.set(key, item);
-		}
-	}
-	for (const item of next) {
-		const key = item.id ?? item.name;
-		if (key) {
-			map.set(key, { ...map.get(key), ...item });
-		}
-	}
-	return [...map.values()];
-}
+	const kb = getKnowledgeBase(sessionId);
+	if (!kb) return null;
 
-function mergeChecklist(
-	existing: ChecklistItem[],
-	updates: ChecklistItem[]
-): ChecklistItem[] {
-	const map = new Map(existing.map((c) => [c.id, c]));
-	for (const update of updates) {
-		const current = map.get(update.id);
-		if (current) {
-			map.set(update.id, { ...current, ...update });
-		}
-	}
-	return [...map.values()];
+	return answerChatWithLLM(session, kb, question);
 }
 
 function generateId(prefix: string): string {

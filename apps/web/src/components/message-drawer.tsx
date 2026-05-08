@@ -9,23 +9,24 @@ export function MessageDrawer() {
 	const bottomRef = useRef<HTMLDivElement>(null);
 
 	const transcriptSegments = useConsultationStore((s) => s.transcriptSegments);
+	const interimText = useConsultationStore((s) => s.interimText);
 	const isRecording = useConsultationStore((s) => s.isRecording);
 	const isProcessing = useConsultationStore((s) => s.isProcessing);
 	const toggleRecording = useConsultationStore((s) => s.toggleRecording);
 	const differentials = useConsultationStore((s) => s.differentials);
+	const error = useConsultationStore((s) => s.error);
+	const sttProvider = useConsultationStore((s) => s.sttProvider);
+	const setSttProvider = useConsultationStore((s) => s.setSttProvider);
+	const processingStage = useConsultationStore((s) => s.processingStage);
 
 	// Build a map: evidenceId -> diagnosis names that cite it as supporting evidence
 	const evidenceTagMap = useMemo(() => {
 		const map = new Map<string, string[]>();
 		for (const diff of differentials) {
 			for (const se of diff.supportingEvidence) {
-				if (!se.evidenceId) {
-					continue;
-				}
+				if (!se.evidenceId) continue;
 				const existing = map.get(se.evidenceId) ?? [];
-				if (!existing.includes(diff.diagnosis)) {
-					existing.push(diff.diagnosis);
-				}
+				if (!existing.includes(diff.diagnosis)) existing.push(diff.diagnosis);
 				map.set(se.evidenceId, existing);
 			}
 		}
@@ -35,6 +36,8 @@ export function MessageDrawer() {
 	useEffect(() => {
 		bottomRef.current?.scrollIntoView({ behavior: "smooth" });
 	});
+
+	const hasContent = transcriptSegments.length > 0 || interimText;
 
 	return (
 		<div className="flex min-h-screen">
@@ -67,7 +70,7 @@ export function MessageDrawer() {
 					</div>
 
 					<div className="flex-1 overflow-y-auto overscroll-contain px-3 py-3">
-						{transcriptSegments.length === 0 ? (
+						{!hasContent ? (
 							<p className="text-muted-foreground text-sm italic">
 								{isRecording
 									? "Listening…"
@@ -85,22 +88,26 @@ export function MessageDrawer() {
 											key={seg.id ?? i}
 										>
 											<p className="text-sm leading-relaxed">{seg.text}</p>
-											{tags.length > 0 && (
-												<div className="grid grid-rows-[0fr] transition-all duration-200 group-hover:grid-rows-[1fr]">
-													<div className="overflow-hidden">
-														<div className="mt-1.5 flex flex-wrap gap-1">
-															{tags.map((tag) => (
+											<div className="grid grid-rows-[0fr] transition-all duration-200 group-hover:grid-rows-[1fr]">
+												<div className="overflow-hidden">
+													<div className="mt-1.5 flex flex-wrap gap-1">
+														{tags.length > 0 ? (
+															tags.map((tag) => (
 																<span
 																	className="rounded bg-primary/10 px-1.5 py-0.5 text-primary text-xs"
 																	key={tag}
 																>
 																	{tag}
 																</span>
-															))}
-														</div>
+															))
+														) : (
+															<span className="text-muted-foreground/50 text-xs italic">
+																no linked diagnosis
+															</span>
+														)}
 													</div>
 												</div>
-											)}
+											</div>
 											{seg.timestamp && (
 												<p className="mt-0.5 text-muted-foreground text-xs">
 													{new Date(seg.timestamp).toLocaleTimeString()}
@@ -109,19 +116,62 @@ export function MessageDrawer() {
 										</div>
 									);
 								})}
+
+								{/* Live interim text — shown while speech is being recognized */}
+								{interimText && (
+									<div className="border-border border-b border-dashed py-2 last:border-0">
+										<p className="text-muted-foreground/70 text-sm leading-relaxed italic">
+											{interimText}
+										</p>
+									</div>
+								)}
+
 								<div ref={bottomRef} />
 							</div>
 						)}
 					</div>
 
-					{isRecording && (
-						<div className="flex items-center gap-2 border-t px-3 py-2">
-							<span className="h-2 w-2 animate-pulse rounded-full bg-destructive" />
-							<span className="text-muted-foreground text-xs">
-								Ambient listening active
-							</span>
+					{processingStage && (
+						<div className="border-t px-3 py-1.5">
+							<p className="animate-pulse text-muted-foreground/70 text-xs">
+								{processingStage}
+							</p>
 						</div>
 					)}
+
+					{error && (
+						<div className="border-t px-3 py-2">
+							<p className="text-destructive text-xs">{error}</p>
+						</div>
+					)}
+
+					{/* STT provider selector */}
+					<div className="flex items-center justify-between border-t px-3 py-2">
+						{isRecording ? (
+							<div className="flex items-center gap-1.5">
+								<span className="h-1.5 w-1.5 animate-pulse rounded-full bg-destructive" />
+								<span className="text-muted-foreground text-xs">
+									Listening…
+								</span>
+							</div>
+						) : (
+							<span className="text-muted-foreground text-xs">STT</span>
+						)}
+						<select
+							className="rounded border border-border bg-background px-2 py-0.5 text-xs text-foreground disabled:opacity-50"
+							disabled={isRecording}
+							onChange={(e) =>
+								setSttProvider(
+									e.target.value as "webspeech" | "whisper" | "hybrid"
+								)
+							}
+							value={sttProvider}
+						>
+							<option value="webspeech">Web Speech API</option>
+							<option value="hybrid">Hybrid (Realtime + Whisper)</option>
+							<option value="whisper">Whisper Only</option>
+						</select>
+					</div>
 				</div>
 			</div>
 

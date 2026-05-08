@@ -31,7 +31,7 @@ function Tabs({
 		<TabsContext.Provider
 			value={{ value: currentValue, onValueChange: handleValueChange }}
 		>
-			<div className={cn("w-full", className)} {...props}>
+			<div className={cn("flex w-full flex-col", className)} {...props}>
 				{children}
 			</div>
 		</TabsContext.Provider>
@@ -99,7 +99,7 @@ function TabsContent({
 	return (
 		<div
 			className={cn(
-				"mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+				"mt-2 min-h-0 flex-1 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
 				className
 			)}
 			data-state="active"

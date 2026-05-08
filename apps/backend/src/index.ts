@@ -10,11 +10,13 @@ import {
 	listPatients,
 	processTranscription,
 } from "./consultation-store";
+import { getKnowledgeBase } from "./knowledge-base";
 import {
 	ChatInputSchema,
 	SessionCreateSchema,
 	TranscriptionInputSchema,
 } from "./schemas";
+import { transcribeAudio } from "./stt";
 
 const DEFAULT_PORT = 8000;
 const DEFAULT_HOST = "0.0.0.0";
@@ -59,11 +61,16 @@ api.post("/sessions/:sessionId/transcribe", async (c) => {
 	if (!result.success) {
 		return c.json({ error: "Invalid transcription payload" }, 400);
 	}
-	const response = await processTranscription(result.data);
-	if (!response) {
-		return c.json({ error: "Session not found" }, 404);
+	try {
+		const response = await processTranscription(result.data);
+		if (!response) {
+			return c.json({ error: "Session not found" }, 404);
+		}
+		return c.json(response);
+	} catch (err) {
+		console.error("[transcribe] LLM error:", err);
+		return c.json({ error: "LLM processing failed" }, 500);
 	}
-	return c.json(response);
 });
 
 api.post("/sessions/:sessionId/chat", async (c) => {
@@ -72,14 +79,42 @@ api.post("/sessions/:sessionId/chat", async (c) => {
 	if (!result.success) {
 		return c.json({ error: "Invalid chat payload" }, 400);
 	}
-	const answer = await answerChat(
-		c.req.param("sessionId"),
-		result.data.question
-	);
-	if (answer === null) {
-		return c.json({ error: "Session not found" }, 404);
+	try {
+		const answer = await answerChat(
+			c.req.param("sessionId"),
+			result.data.question
+		);
+		if (answer === null) {
+			return c.json({ error: "Session not found" }, 404);
+		}
+		return c.json({ answer });
+	} catch (err) {
+		console.error("[chat] LLM error:", err);
+		return c.json({ error: "LLM processing failed" }, 500);
 	}
-	return c.json({ answer });
+});
+
+api.get("/sessions/:sessionId/knowledge", (c) => {
+	const kb = getKnowledgeBase(c.req.param("sessionId"));
+	if (!kb) {
+		return c.json({ error: "Knowledge base not found" }, 404);
+	}
+	return c.json(kb);
+});
+
+api.post("/transcribe-audio", async (c) => {
+	const formData = await c.req.formData();
+	const audio = formData.get("audio");
+	if (!(audio instanceof File)) {
+		return c.json({ error: "Missing audio file" }, 400);
+	}
+	try {
+		const text = await transcribeAudio(audio);
+		return c.json({ text });
+	} catch (err) {
+		console.error("[transcribe-audio] error:", err);
+		return c.json({ error: "Transcription failed" }, 500);
+	}
 });
 
 api.get(

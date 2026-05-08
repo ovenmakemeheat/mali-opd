@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { ChatDrawer } from "@/components/chat-drawer";
 import { EvidenceProvider } from "@/components/consultation/evidence-context";
+import { DoctorNoteTab } from "@/components/doctor-note-tab";
 import { DynamicSection } from "@/components/dynamic-section";
+import { KnowledgeBaseTab } from "@/components/knowledge-base-tab";
 import { MessageDrawer } from "@/components/message-drawer";
 import { StaticSection } from "@/components/static-section";
 import { Button } from "@/components/ui/button";
@@ -108,6 +110,7 @@ function PatientSelectScreen() {
 }
 
 function ConsultationPage() {
+	const [mounted, setMounted] = useState(false);
 	const startSession = useConsultationStore((s) => s.startSession);
 	const sessionId = useConsultationStore((s) => s.sessionId);
 	const phase = useConsultationStore((s) => s.phase);
@@ -115,6 +118,10 @@ function ConsultationPage() {
 	const addTranscriptSegment = useConsultationStore(
 		(s) => s.addTranscriptSegment
 	);
+
+	useEffect(() => {
+		setMounted(true);
+	}, []);
 
 	useEffect(() => {
 		if (sessionId || !MOCKUP_MODE) {
@@ -140,6 +147,8 @@ function ConsultationPage() {
 		});
 	}, [sessionId, startSession, updateFromAI, addTranscriptSegment]);
 
+	if (!mounted) return null;
+
 	if (!sessionId || phase === "start") {
 		if (MOCKUP_MODE) {
 			// Waiting for mock session to initialize
@@ -156,6 +165,7 @@ function ConsultationPage() {
 					<TabsList>
 						<TabsTrigger value="tab1">มะลิ</TabsTrigger>
 						<TabsTrigger value="tab2">จดบันทึก</TabsTrigger>
+						<TabsTrigger value="tab3">Knowledge Base</TabsTrigger>
 					</TabsList>
 					<TabsContent className="flex min-h-0 flex-1 flex-col" value="tab1">
 						<div className="flex min-h-0 flex-1 flex-col gap-4 py-1">
@@ -163,11 +173,11 @@ function ConsultationPage() {
 							<DynamicSection />
 						</div>
 					</TabsContent>
-					<TabsContent value="tab2">
-						<div className="space-y-1.5">
-							<Label htmlFor="note-input">บันทึก</Label>
-							<Input className="w-60" id="note-input" placeholder="-" />
-						</div>
+					<TabsContent className="flex min-h-0 flex-1 flex-col" value="tab2">
+						<DoctorNoteTab />
+					</TabsContent>
+					<TabsContent className="flex min-h-0 flex-1 flex-col" value="tab3">
+						<KnowledgeBaseTab />
 					</TabsContent>
 				</Tabs>
 			</div>
