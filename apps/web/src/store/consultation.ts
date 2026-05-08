@@ -38,7 +38,6 @@ interface ConsultationStore {
 	reset: () => void;
 	sessionId: string | null;
 	setPatient: (patient: PatientInfo) => void;
-
 	setPhase: (phase: ConsultationPhase) => void;
 	startSession: (patient: PatientInfo) => Promise<void>;
 	suggestedQuestions: string[];
@@ -63,6 +62,10 @@ const initialState = {
 	isProcessing: false,
 	error: null,
 };
+
+// Web Speech API recognition instance kept outside store to avoid serialization
+let recognition: SpeechRecognition | null = null;
+let accumulatedTranscript = "";
 
 export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 	...initialState,
@@ -92,15 +95,19 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 
 	processTranscription: async (text) => {
 		const { sessionId } = get();
-		if (!sessionId) {
+		if (!(sessionId && text.trim())) {
 			return;
 		}
-
 		set({ isProcessing: true });
 		try {
-			const response = await processTranscriptionService({
-				sessionId,
+			const response = await processTranscriptionService({ sessionId, text });
+			// Add transcript segment from the response evidence
+			const evidenceId = response.evidences?.[0]?.id;
+			get().addTranscriptSegment({
+				id: `ts_${Date.now()}`,
 				text,
+				evidenceId,
+				timestamp: new Date().toISOString(),
 			});
 			get().updateFromAI(response);
 			set({ isProcessing: false });
@@ -109,12 +116,60 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 		}
 	},
 
+	toggleRecording: () => {
+		const { isRecording, sessionId } = get();
+
+		if (isRecording) {
+			// Stop recording — send accumulated transcript to AI
+			recognition?.stop();
+			recognition = null;
+			const text = accumulatedTranscript.trim();
+			accumulatedTranscript = "";
+			set({ isRecording: false });
+			if (text && sessionId) {
+				get().processTranscription(text);
+			}
+			return;
+		}
+
+		// Start recording
+		const SpeechRecognitionAPI =
+			window.SpeechRecognition ?? window.webkitSpeechRecognition;
+		if (!SpeechRecognitionAPI) {
+			set({ error: "Speech recognition is not supported in this browser." });
+			return;
+		}
+
+		accumulatedTranscript = "";
+		recognition = new SpeechRecognitionAPI();
+		recognition.continuous = true;
+		recognition.interimResults = false;
+		recognition.lang = "th-TH";
+
+		recognition.onresult = (event) => {
+			for (let i = event.resultIndex; i < event.results.length; i++) {
+				const result = event.results[i];
+				if (result?.isFinal) {
+					accumulatedTranscript += `${result[0]?.transcript ?? ""} `;
+				}
+			}
+		};
+
+		recognition.onerror = (event) => {
+			set({ error: `Speech error: ${event.error}`, isRecording: false });
+			recognition = null;
+			accumulatedTranscript = "";
+		};
+
+		recognition.start();
+		set({ isRecording: true });
+	},
+
 	updateFromAI: (response) => {
 		set((state) => {
 			const newEvidences = response.evidences
 				? mergeEvidences(state.evidences, response.evidences)
 				: state.evidences;
-
 			return {
 				evidences: newEvidences,
 				symptoms: mergeSymptoms(state.symptoms, response.extractedSymptoms),
@@ -138,8 +193,6 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 		}));
 	},
 
-	toggleRecording: () => set((state) => ({ isRecording: !state.isRecording })),
-
 	endSession: async () => {
 		const { sessionId } = get();
 		if (sessionId) {
@@ -156,15 +209,12 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 		})),
 }));
 
-function mergeEvidences(
-	existing: Evidence[],
-	newEvidences: Evidence[]
-): Evidence[] {
+function mergeEvidences(existing: Evidence[], next: Evidence[]): Evidence[] {
 	const merged = [...existing];
-	for (const ev of newEvidences) {
-		const existingIndex = merged.findIndex((e) => e.id === ev.id);
-		if (existingIndex >= 0) {
-			merged[existingIndex] = { ...merged[existingIndex], ...ev };
+	for (const ev of next) {
+		const idx = merged.findIndex((e) => e.id === ev.id);
+		if (idx >= 0) {
+			merged[idx] = { ...merged[idx], ...ev };
 		} else {
 			merged.push(ev);
 		}
@@ -172,12 +222,12 @@ function mergeEvidences(
 	return merged;
 }
 
-function mergeSymptoms(existing: Symptom[], newSymptoms: Symptom[]): Symptom[] {
+function mergeSymptoms(existing: Symptom[], next: Symptom[]): Symptom[] {
 	const merged = [...existing];
-	for (const symptom of newSymptoms) {
-		const existingIndex = merged.findIndex((s) => s.name === symptom.name);
-		if (existingIndex >= 0) {
-			merged[existingIndex] = { ...merged[existingIndex], ...symptom };
+	for (const symptom of next) {
+		const idx = merged.findIndex((s) => s.name === symptom.name);
+		if (idx >= 0) {
+			merged[idx] = { ...merged[idx], ...symptom };
 		} else {
 			merged.push(symptom);
 		}
@@ -191,9 +241,9 @@ function mergeChecklist(
 ): ChecklistItem[] {
 	const merged = [...existing];
 	for (const item of updates) {
-		const existingIndex = merged.findIndex((i) => i.question === item.question);
-		if (existingIndex >= 0) {
-			merged[existingIndex] = { ...merged[existingIndex], ...item };
+		const idx = merged.findIndex((i) => i.question === item.question);
+		if (idx >= 0) {
+			merged[idx] = { ...merged[idx], ...item };
 		} else {
 			merged.push(item);
 		}

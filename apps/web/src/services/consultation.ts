@@ -62,3 +62,13 @@ export function createWebSocketConnection(
 export function getPatients(): Promise<PatientInfo[]> {
 	return apiClient.get<PatientInfo[]>("/patients");
 }
+
+export function chatSession(input: {
+	sessionId: string;
+	question: string;
+}): Promise<{ answer: string }> {
+	return apiClient.post<{ answer: string }>(
+		`/sessions/${input.sessionId}/chat`,
+		{ question: input.question }
+	);
+}
