@@ -1,8 +1,7 @@
 import { env } from "@mali-opd/env/backend";
-import { serve } from "bun";
 import { Hono } from "hono";
-import { createBunWebSocket } from "hono/bun";
 import { cors } from "hono/cors";
+import { handle } from "hono/vercel";
 import {
 	answerChat,
 	createSession,
@@ -20,9 +19,10 @@ import {
 } from "./schemas";
 import { transcribeAudio } from "./stt";
 
-const api = new Hono();
+export const runtime = "nodejs";
+
+const api = new Hono().basePath("/api");
 const app = new Hono();
-const { upgradeWebSocket, websocket } = createBunWebSocket();
 
 api.get("/health", (c) => c.json({ status: "ok", version: "0.1.0" }));
 
@@ -133,23 +133,6 @@ api.post("/transcribe-audio", async (c) => {
 	}
 });
 
-api.get(
-	"/ws/:sessionId",
-	upgradeWebSocket((c) => ({
-		onOpen: (_, ws) => {
-			ws.send(
-				JSON.stringify({
-					type: "connected",
-					sessionId: c.req.param("sessionId"),
-				})
-			);
-		},
-		onMessage: (event, ws) => {
-			ws.send(JSON.stringify({ type: "update", message: event.data }));
-		},
-	}))
-);
-
 app.use(
 	"*",
 	cors({
@@ -159,13 +142,6 @@ app.use(
 		credentials: true,
 	})
 );
-app.route("/api", api);
+app.route("/", api);
 
-const port = env.PORT;
-const hostname = env.HOST;
-
-serve({ fetch: app.fetch, hostname, port, websocket });
-
-console.info(`Hono backend listening on http://${hostname}:${port}`);
-
-export default app;
+export default handle(app);
