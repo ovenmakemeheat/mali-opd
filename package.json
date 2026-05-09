@@ -20,6 +20,7 @@
     "dev": "turbo dev",
     "build": "turbo build",
     "check-types": "turbo check-types",
+    "dev:backend": "turbo -F backend dev",
     "dev:native": "turbo -F native dev",
     "dev:web": "turbo -F web dev",
     "check": "ultracite check",
@@ -39,6 +40,7 @@
   "dependencies": {
     "@mali-opd/env": "workspace:*",
     "dotenv": "catalog:",
+    "healthicons-react": "^3.5.0",
     "zod": "catalog:"
   },
   "devDependencies": {

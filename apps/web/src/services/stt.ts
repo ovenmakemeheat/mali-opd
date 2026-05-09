@@ -1,0 +1,212 @@
+import { API_BASE } from "@/lib/config";
+
+/**
+ * Whisper STT via backend.
+ * Records audio in chunks using MediaRecorder and sends each chunk to
+ * POST /transcribe-audio which forwards to OpenRouter openai/whisper-large-v3.
+ */
+
+export interface WhisperSession {
+	stop: () => void;
+}
+
+export function startWhisperRecording(callbacks: {
+	onTranscript: (text: string) => void;
+	onInterim: (text: string) => void;
+	onError: (msg: string) => void;
+}): Promise<WhisperSession> {
+	return navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+		const CHUNK_MS = 5000; // send audio every 5 seconds
+		let stopped = false;
+		let recorder: MediaRecorder | null = null;
+		let chunks: Blob[] = [];
+
+		async function sendChunk(blob: Blob) {
+			if (blob.size < 1000) return; // skip near-silent chunks
+			try {
+				const form = new FormData();
+				form.append("audio", blob, "chunk.webm");
+				const res = await fetch(`${API_BASE}/transcribe-audio`, {
+					method: "POST",
+					body: form,
+				});
+				if (!res.ok) return;
+				const data = (await res.json()) as { text?: string };
+				const text = data.text?.trim();
+				if (text) callbacks.onTranscript(text);
+			} catch {
+				// network error — continue recording
+			}
+		}
+
+		function startChunk() {
+			if (stopped) return;
+			chunks = [];
+			recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+
+			recorder.ondataavailable = (e) => {
+				if (e.data.size > 0) chunks.push(e.data);
+			};
+
+			recorder.onstop = () => {
+				const blob = new Blob(chunks, { type: "audio/webm" });
+				sendChunk(blob);
+				if (!stopped) startChunk();
+			};
+
+			recorder.start();
+			setTimeout(() => {
+				if (recorder?.state === "recording") recorder.stop();
+			}, CHUNK_MS);
+		}
+
+		startChunk();
+
+		return {
+			stop: () => {
+				stopped = true;
+				if (recorder?.state === "recording") recorder.stop();
+				for (const track of stream.getTracks()) track.stop();
+			},
+		};
+	});
+}
+
+/**
+ * Hybrid STT: Web Speech API for real-time interim display,
+ * MediaRecorder captures audio in parallel. On each Web Speech final result,
+ * the buffered audio chunk is sent to Whisper for accurate transcription.
+ * onInterim fires with Web Speech interim text (live feel).
+ * onTranscript fires with Whisper-corrected final text.
+ */
+export function startHybridRecording(callbacks: {
+	onTranscript: (text: string) => void;
+	onInterim: (text: string) => void;
+	onError: (msg: string) => void;
+}): Promise<WhisperSession> {
+	return navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+		let stopped = false;
+		let chunks: Blob[] = [];
+		let recorder: MediaRecorder | null = null;
+		let stoppingIntentionally = false;
+
+		// --- MediaRecorder: continuously collect audio chunks ---
+		function startRecorder() {
+			if (stopped) return;
+			recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+			recorder.ondataavailable = (e) => {
+				if (e.data.size > 0) chunks.push(e.data);
+			};
+			recorder.start(500); // collect chunks every 500ms
+		}
+
+		// Flush buffered audio to Whisper and reset chunks.
+		// pendingText is the Web Speech draft shown while waiting for Whisper.
+		async function flushToWhisper(pendingText: string) {
+			if (chunks.length === 0) {
+				// No audio buffered — fall back to Web Speech text directly
+				callbacks.onInterim("");
+				if (pendingText) callbacks.onTranscript(pendingText);
+				return;
+			}
+			const blob = new Blob(chunks, { type: "audio/webm" });
+			chunks = [];
+			if (blob.size < 1000) {
+				callbacks.onInterim("");
+				if (pendingText) callbacks.onTranscript(pendingText);
+				return;
+			}
+			try {
+				const form = new FormData();
+				form.append("audio", blob, "chunk.webm");
+				const res = await fetch(`${API_BASE}/transcribe-audio`, {
+					method: "POST",
+					body: form,
+				});
+				callbacks.onInterim("");
+				if (!res.ok) {
+					// Whisper failed — fall back to Web Speech text
+					if (pendingText) callbacks.onTranscript(pendingText);
+					return;
+				}
+				const data = (await res.json()) as { text?: string };
+				const text = data.text?.trim();
+				callbacks.onTranscript(text || pendingText);
+			} catch {
+				// network error — fall back to Web Speech text
+				callbacks.onInterim("");
+				if (pendingText) callbacks.onTranscript(pendingText);
+			}
+		}
+
+		// --- Web Speech API: drives interim display and triggers flush ---
+		type AnyWindow = Window &
+			typeof globalThis & {
+				SpeechRecognition?: new () => SpeechRecognition;
+				webkitSpeechRecognition?: new () => SpeechRecognition;
+			};
+		const SpeechRecognitionAPI =
+			(window as AnyWindow).SpeechRecognition ??
+			(window as AnyWindow).webkitSpeechRecognition;
+
+		if (!SpeechRecognitionAPI) {
+			callbacks.onError(
+				"Web Speech API not supported — cannot use hybrid mode"
+			);
+			for (const track of stream.getTracks()) track.stop();
+			return { stop: () => undefined };
+		}
+
+		let rec: SpeechRecognition | null = null;
+
+		function startRecognition() {
+			if (stopped) return;
+			rec = new SpeechRecognitionAPI();
+			rec.continuous = true;
+			rec.interimResults = true;
+			rec.lang = navigator.language || "en-US";
+
+			rec.onresult = (event: SpeechRecognitionEvent) => {
+				let interim = "";
+				for (let i = event.resultIndex; i < event.results.length; i++) {
+					const result = event.results[i];
+					if (!result) continue;
+					if (result.isFinal) {
+						const finalText = result[0]?.transcript?.trim() ?? "";
+						// Keep Web Speech text visible as pending while Whisper processes
+						if (finalText) callbacks.onInterim(finalText);
+						flushToWhisper(finalText);
+					} else {
+						interim += result[0]?.transcript ?? "";
+					}
+				}
+				if (interim) callbacks.onInterim(interim);
+			};
+
+			rec.onerror = (event) => {
+				if (event.error === "no-speech") return;
+				callbacks.onError(`Speech error: ${event.error}`);
+				stoppingIntentionally = true;
+			};
+
+			rec.onend = () => {
+				if (!stoppingIntentionally && !stopped) startRecognition();
+			};
+
+			rec.start();
+		}
+
+		startRecorder();
+		startRecognition();
+
+		return {
+			stop: () => {
+				stopped = true;
+				stoppingIntentionally = true;
+				rec?.stop();
+				recorder?.stop();
+				for (const track of stream.getTracks()) track.stop();
+			},
+		};
+	});
+}

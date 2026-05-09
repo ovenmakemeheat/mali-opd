@@ -14,6 +14,7 @@ This project was created with [Better-T-Stack](https://github.com/AmanVarshney01
 - **Prisma** - TypeScript-first ORM
 - **PostgreSQL** - Database engine
 - **Turborepo** - Optimized monorepo build system
+- **Hono** - Lightweight backend API running on Bun
 
 ## Getting Started
 
@@ -55,6 +56,7 @@ mali-opd/
 - `bun run dev`: Start all applications in development mode
 - `bun run build`: Build all applications
 - `bun run dev:web`: Start only the web application
+- `bun run dev:backend`: Start only the Hono backend on port 8000
 - `bun run dev:server`: Start only the server
 - `bun run check-types`: Check TypeScript types across all apps
 - `bun run db:push`: Push schema changes to database

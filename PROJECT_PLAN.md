@@ -1,268 +1,88 @@
-Perfect — let’s think this like a **real OPD flow**, not a generic SaaS app. Below is a **page-by-page user journey** with **what the doctor sees**, **what the AI does**, and **key features per page**.
+# Mali OPD — Project Plan
+
+Mali is an AI-assisted OPD consultation tool that listens to doctor-patient conversations, extracts clinical facts in real time, and surfaces differential diagnoses with supporting/missing evidence.
+
+## Problem
+
+Doctors spend significant cognitive effort tracking what has and hasn't been asked during a consultation. Missed questions lead to incomplete differentials, extra follow-ups, and documentation burden after the patient has left.
+
+## Solution
+
+Ambient listening during the consultation feeds a live AI pipeline that:
+- Extracts symptoms, severity, and duration from speech
+- Maps conversation coverage against clinical checklists
+- Generates and ranks differential diagnoses with confidence scores
+- Suggests the next most clinically valuable question
+- Produces a draft OPD note at session end
+
+The doctor talks naturally. The AI tracks, not the doctor.
 
 ---
 
-# 🩺 OPD User Journey: Pages + Features
+## User Journey
 
-## 0. Entry Point: OPD Session Start
+### 1. Start Consultation
+- Select patient (existing or new)
+- Session starts; ambient recording begins
+- Patient history pre-loaded into AI context
 
-**Page:** `Start Consultation`
+### 2. Live Consultation (main screen)
+- Doctor speaks naturally with patient
+- Transcript appears in real time with evidence tags linking segments to differentials
+- AI suggestion panel shows next best questions with priority and rationale
+- Differential diagnosis panel updates continuously with confidence bars, supporting evidence, and missing evidence
 
-**Doctor Experience**
+### 3. AI Chat (side drawer)
+- Doctor can ask the AI direct clinical questions about the current patient at any point
+- Responses draw from the session's knowledge base
 
-* Select patient (existing / new)
-* Click **“Start OPD”**
-* No templates, no forms
+### 4. Diagnosis Finalization
+- Doctor reviews ranked differentials
+- Selects working diagnosis
+- One-click confirmation; no re-entry of data
 
-**AI Features**
+### 5. OPD Note
+- Auto-generated SOAP-format note from session state
+- Doctor reviews, edits if needed, and approves
 
-* Ambient Recording auto-starts
-* Patient context loaded (history, prior visits, labs if available)
-
-**Key Features**
-
-* One-click session start
-* Zero configuration
-* Background ambient listening
-* Context-aware session initialization
-
----
-
-## 1. Live Consultation Page (Main Screen)
-
-**Page:** `Ambient Consultation View`
-
-> This is where 80% of time is spent
-
-**Doctor Experience**
-
-* Talks naturally to patient
-* No typing required
-* Can glance at screen optionally
-
-**AI Features**
-
-* Real-time speech → clinical understanding
-* Extracts symptoms, duration, severity, negatives
-* Tags complaints (e.g. chest pain, fever, SOB)
-
-**On-Screen Elements**
-
-* Live symptom timeline
-* Extracted key phrases (editable)
-* Confidence indicator (data completeness)
-
-**Key Features**
-
-* Ambient Recording AI
-* Real-time symptom structuring
-* Noise filtering (non-clinical talk ignored)
-* Editable AI-captured facts
+### 6. Session End
+- Summary of consultation
+- Note saved; session closed
 
 ---
 
-## 2. Question Checklist Intelligence
+## Current Implementation Status
 
-**Page:** `Clinical Coverage Panel` (side panel or tab)
-
-**Doctor Experience**
-
-* Sees what’s already been asked
-* No need to remember checklists
-
-**AI Features**
-
-* Auto-maps conversation to clinical checklists
-* Tracks positives & negatives
-* Identifies **missing parameters**
-
-**UI Elements**
-
-* ✔ Asked & answered
-* ⚠ Partially covered
-* ⭕ Not asked yet
-
-**Key Features**
-
-* Intelligent checklist tracking
-* Specialty-based question mapping
-* Avoids redundant questioning
-* Reduces cognitive load
+| Feature | Status |
+|---|---|
+| Zustand store for session state | Done |
+| Mock data seeding on load | Done |
+| Transcript viewer with evidence tags | Done |
+| Suggestion panel (priority bars, detail panel) | Done |
+| Differential diagnosis with confidence + evidence | Done |
+| AI chat drawer | Done |
+| Static patient info panel | Done |
+| Recording toggle (UI only) | Done |
+| Real audio transcription | Not started |
+| Backend API integration | Not started |
+| OPD note generation | Stubbed |
 
 ---
 
-## 3. Real-Time AI Suggestions
+## Architecture
 
-**Page:** `AI Assist / Next Best Question`
-
-**Doctor Experience**
-
-* Subtle prompts, not pop-ups
-* Can ignore or tap to explore
-
-**AI Features**
-
-* Suggests next most valuable question
-* Highlights red flags not ruled out
-* Suggests exam or clarification
-
-**Examples**
-
-* “Ask about radiation of pain”
-* “Duration of fever still unclear”
-* “Consider asking about travel history”
-
-**Key Features**
-
-* Context-aware question suggestions
-* Non-intrusive UI
-* Red-flag prioritization
-* Doctor-in-control interaction
+See `ARCHITECTURE_FLOW.md` for the system data flow and LLM pipeline design.
 
 ---
 
-## 4. Differential Diagnosis View (Live)
+## Tech Stack
 
-**Page:** `Differential Diagnosis Dashboard`
-
-**Doctor Experience**
-
-* Sees evolving differentials during consult
-* Not just final output
-
-**AI Features**
-
-* Generates ranked differential list
-* Continuously updates with new inputs
-* Shows confidence & rationale
-
-**UI Elements**
-
-* Top 3–5 diagnoses
-* Supporting vs missing evidence
-* Confidence bar per diagnosis
-
-**Key Features**
-
-* Real-time differential reasoning
-* Transparent AI logic (why / why not)
-* Confidence scoring
-* Bias & premature closure protection
-
----
-
-## 5. Gap & Uncertainty Awareness
-
-**Page:** `What’s Missing?`
-
-**Doctor Experience**
-
-* Clear understanding of diagnostic gaps
-* Helps decide whether to ask more or move on
-
-**AI Features**
-
-* Identifies weak evidence areas
-* Shows how missing data affects each diagnosis
-
-**UI Elements**
-
-* “If X is answered → diagnosis confidence ↑”
-* “Low certainty due to missing Y”
-
-**Key Features**
-
-* Diagnostic gap analysis
-* Uncertainty visualization
-* Encourages complete evaluation
-* Safer clinical decision-making
-
----
-
-## 6. 5-Minute Diagnosis Completion
-
-**Page:** `Diagnosis Ready`
-
-**Doctor Experience**
-
-* Confident decision within minutes
-* No extra documentation burden
-
-**AI Features**
-
-* Finalizes differential diagnosis
-* Suggests primary working diagnosis
-* Prepares documentation draft
-
-**Key Features**
-
-* 5-minute differential completion journey
-* One-click confirmation
-* Doctor retains final authority
-
----
-
-## 7. Auto-Generated Clinical Note
-
-**Page:** `OPD Note Preview`
-
-**Doctor Experience**
-
-* Reviews, edits, signs
-* Minimal changes needed
-
-**AI Features**
-
-* Converts conversation → SOAP / OPD note
-* Aligns with hospital format
-
-**Key Features**
-
-* Auto clinical documentation
-* Editable & auditable
-* EMR/EHR ready export
-
----
-
-## 8. Session End & Learning Loop
-
-**Page:** `Consultation Summary`
-
-**Doctor Experience**
-
-* Ends session
-* Optional review
-
-**AI Features**
-
-* Learns doctor preferences
-* Improves future suggestions
-
-**Key Features**
-
-* Continuous learning
-* Doctor-specific tuning
-* Analytics on missed questions (optional)
-
----
-
-# 🌟 Core Value Summary (Doctor POV)
-
-* ❌ No typing
-* ❌ No rigid templates
-* ❌ No cognitive overload
-
-✅ Natural conversation
-✅ AI that *thinks with you*
-✅ Faster, safer differential diagnosis
-
----
-
-If you want next:
-
-* 🔹 **Wireframe-level layout**
-* 🔹 **Investor demo flow (5 screens only)**
-* 🔹 **Specialty-specific journey (IM, pediatrics, ER)**
-* 🔹 **“Before vs After” doctor workflow comparison**
-
-Tell me where you’re taking this next 🚀
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js (App Router), React, Tailwind CSS v4, shadcn/ui |
+| State | Zustand |
+| Backend (planned) | FastAPI (Python) |
+| Database (planned) | PostgreSQL + Prisma |
+| AI/LLM | Claude (Anthropic) via API |
+| Transcription | Web Speech API (POC) → Deepgram (production) |
+| Deployment | Turborepo monorepo |

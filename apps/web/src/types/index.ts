@@ -97,6 +97,7 @@ export const SessionCreateSchema = z.object({
 export const TranscriptionInputSchema = z.object({
 	sessionId: z.string(),
 	text: z.string(),
+	llmLanguage: z.enum(["th", "en"]).optional(),
 });
 
 export const AIResponseSchema = z.object({

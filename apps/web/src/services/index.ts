@@ -9,6 +9,7 @@ import type {
 
 import {
 	processTranscription as apiProcessTranscription,
+	chatSession,
 	checkHealth,
 	createSession,
 	endSession,
@@ -69,4 +70,22 @@ export function checkBackendHealth(): Promise<{ status: string }> {
 		return Promise.resolve({ status: "mock" });
 	}
 	return checkHealth();
+}
+
+export function chatWithSession(input: {
+	sessionId: string;
+	question: string;
+}): Promise<{ answer: string }> {
+	if (MOCKUP_MODE) {
+		return new Promise((resolve) =>
+			setTimeout(
+				() =>
+					resolve({
+						answer: `Based on the current clinical picture, regarding "${input.question}": The patient's presentation is consistent with the differentials identified. Consider the supporting evidence and address the missing investigations to narrow the diagnosis.`,
+					}),
+				600
+			)
+		);
+	}
+	return chatSession(input);
 }
