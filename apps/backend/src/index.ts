@@ -167,3 +167,5 @@ const hostname = env.HOST;
 serve({ fetch: app.fetch, hostname, port, websocket });
 
 console.info(`Hono backend listening on http://${hostname}:${port}`);
+
+export default app;
