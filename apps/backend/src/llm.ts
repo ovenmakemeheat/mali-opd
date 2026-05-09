@@ -1,3 +1,4 @@
+import { env } from "@mali-opd/env/backend";
 import { OpenAI } from "openai";
 import type { KnowledgeBase } from "./knowledge-base";
 import { buildKnowledgeBaseContext } from "./knowledge-base";
@@ -11,10 +12,10 @@ import type {
 
 const client = new OpenAI({
 	baseURL: "https://openrouter.ai/api/v1",
-	apiKey: process.env.OPENROUTER_API_KEY ?? "",
+	apiKey: env.OPENROUTER_API_KEY,
 });
 
-const MODEL = process.env.OPENROUTER_MODEL ?? "google/gemini-2.5-flash-lite";
+const MODEL = env.PUBLIC_OPENROUTER_MODEL;
 
 // ─── Transcription ────────────────────────────────────────────────────────────
 

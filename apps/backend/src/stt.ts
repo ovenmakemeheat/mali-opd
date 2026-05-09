@@ -1,5 +1,7 @@
-const WHISPER_MODEL = process.env.STT_MODEL ?? "openai/whisper-large-v3";
-const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY ?? "";
+import { env } from "@mali-opd/env/backend";
+
+const WHISPER_MODEL = env.PUBLIC_STT_MODEL;
+const OPENROUTER_API_KEY = env.OPENROUTER_API_KEY;
 
 /**
  * Transcribe an audio File using OpenRouter Whisper (base64 JSON format).

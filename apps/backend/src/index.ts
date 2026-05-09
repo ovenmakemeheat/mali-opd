@@ -1,3 +1,4 @@
+import { env } from "@mali-opd/env/backend";
 import { serve } from "bun";
 import { Hono } from "hono";
 import { createBunWebSocket } from "hono/bun";
@@ -19,8 +20,6 @@ import {
 } from "./schemas";
 import { transcribeAudio } from "./stt";
 
-const DEFAULT_PORT = 8000;
-const DEFAULT_HOST = "0.0.0.0";
 const api = new Hono();
 const app = new Hono();
 const { upgradeWebSocket, websocket } = createBunWebSocket();
@@ -154,7 +153,7 @@ api.get(
 app.use(
 	"*",
 	cors({
-		origin: process.env.WEB_ORIGIN ?? "http://localhost:3001",
+		origin: env.WEB_ORIGIN,
 		allowHeaders: ["Content-Type", "Authorization"],
 		allowMethods: ["GET", "POST", "DELETE", "OPTIONS"],
 		credentials: true,
@@ -162,8 +161,8 @@ app.use(
 );
 app.route("/api", api);
 
-const port = Number(process.env.PORT ?? DEFAULT_PORT);
-const hostname = process.env.HOST ?? DEFAULT_HOST;
+const port = env.PORT;
+const hostname = env.HOST;
 
 serve({ fetch: app.fetch, hostname, port, websocket });
 
