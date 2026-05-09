@@ -7,6 +7,7 @@ import { DoctorNoteTab } from "@/components/doctor-note-tab";
 import { DynamicSection } from "@/components/dynamic-section";
 import { KnowledgeBaseTab } from "@/components/knowledge-base-tab";
 import { MessageDrawer } from "@/components/message-drawer";
+import { SoapTab } from "@/components/soap-tab";
 import { StaticSection } from "@/components/static-section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -168,7 +169,8 @@ function ConsultationPage() {
 					<TabsList>
 						<TabsTrigger value="tab1">{t.tabMali}</TabsTrigger>
 						<TabsTrigger value="tab2">{t.tabNote}</TabsTrigger>
-						<TabsTrigger value="tab3">{t.tabKB}</TabsTrigger>
+						<TabsTrigger value="tab3">{t.tabSoap}</TabsTrigger>
+						<TabsTrigger value="tab4">{t.tabKB}</TabsTrigger>
 					</TabsList>
 					<TabsContent className="flex min-h-0 flex-1 flex-col" value="tab1">
 						<div className="flex min-h-0 flex-1 flex-col gap-4 py-1">
@@ -180,6 +182,9 @@ function ConsultationPage() {
 						<DoctorNoteTab />
 					</TabsContent>
 					<TabsContent className="flex min-h-0 flex-1 flex-col" value="tab3">
+						<SoapTab />
+					</TabsContent>
+					<TabsContent className="flex min-h-0 flex-1 flex-col" value="tab4">
 						<KnowledgeBaseTab />
 					</TabsContent>
 				</Tabs>

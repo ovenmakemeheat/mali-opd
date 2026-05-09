@@ -4,7 +4,12 @@ import {
 	ingestIntoKnowledgeBase,
 	initKnowledgeBase,
 } from "./knowledge-base";
-import { answerChatWithLLM, processTranscriptionWithLLM } from "./llm";
+import type { SoapNote } from "./llm";
+import {
+	answerChatWithLLM,
+	generateSoapWithLLM,
+	processTranscriptionWithLLM,
+} from "./llm";
 import type {
 	AIResponse,
 	ChecklistItem,
@@ -194,6 +199,19 @@ export async function answerChat(
 	if (!kb) return null;
 
 	return answerChatWithLLM(session, kb, question);
+}
+
+export async function generateSoap(
+	sessionId: string,
+	llmLanguage: "th" | "en" = "th"
+): Promise<SoapNote | null> {
+	const session = sessions.get(sessionId);
+	if (!session) return null;
+
+	const kb = getKnowledgeBase(sessionId);
+	if (!kb) return null;
+
+	return generateSoapWithLLM(session, kb, llmLanguage);
 }
 
 function generateId(prefix: string): string {

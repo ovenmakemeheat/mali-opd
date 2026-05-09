@@ -130,3 +130,63 @@ export async function answerChatWithLLM(
 		"Unable to generate a response."
 	);
 }
+
+// ─── SOAP Summary ──────────────────────────────────────────────────────────────
+
+export interface SoapNote {
+	assessment: string;
+	objective: string;
+	plan: string;
+	subjective: string;
+}
+
+export async function generateSoapWithLLM(
+	session: ConsultationState,
+	kb: KnowledgeBase,
+	llmLanguage: "th" | "en" = "th"
+): Promise<SoapNote> {
+	const langInstruction =
+		llmLanguage === "th"
+			? "Write all content in Thai language."
+			: "Write all content in English.";
+
+	const patientCtx = session.patient
+		? `Patient: ${session.patient.name}, ${session.patient.age ?? "?"} y/o ${session.patient.gender ?? ""}. History: ${session.patient.history.join(", ") || "none"}.`
+		: "Patient info unavailable.";
+
+	const system = `You are a clinical AI assistant generating a structured SOAP note for an OPD consultation.
+${langInstruction}
+Respond ONLY with valid JSON — no markdown fences, no explanation.
+Required shape:
+{
+  "subjective": string,
+  "objective": string,
+  "assessment": string,
+  "plan": string
+}`;
+
+	const response = await client.chat.completions.create({
+		model: MODEL,
+		response_format: { type: "json_object" },
+		messages: [
+			{ role: "system", content: system },
+			{
+				role: "user",
+				content: `${patientCtx}\n\n${buildKnowledgeBaseContext(kb)}\n\nGenerate a complete SOAP note based on all available session data.`,
+			},
+		],
+	});
+
+	const raw = response.choices[0]?.message?.content ?? "{}";
+	try {
+		const parsed = JSON.parse(raw) as Partial<SoapNote>;
+		return {
+			subjective: parsed.subjective ?? "",
+			objective: parsed.objective ?? "",
+			assessment: parsed.assessment ?? "",
+			plan: parsed.plan ?? "",
+		};
+	} catch {
+		return { subjective: "", objective: "", assessment: "", plan: "" };
+	}
+}

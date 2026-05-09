@@ -76,3 +76,19 @@ export function chatSession(input: {
 export function getKnowledgeBase(sessionId: string): Promise<unknown> {
 	return apiClient.get(`/sessions/${sessionId}/knowledge`);
 }
+
+export interface SoapNote {
+	assessment: string;
+	objective: string;
+	plan: string;
+	subjective: string;
+}
+
+export function generateSoap(
+	sessionId: string,
+	llmLanguage: "th" | "en"
+): Promise<SoapNote> {
+	return apiClient.post<SoapNote>(`/sessions/${sessionId}/soap`, {
+		llmLanguage,
+	});
+}

@@ -6,6 +6,7 @@ import {
 	answerChat,
 	createSession,
 	deleteSession,
+	generateSoap,
 	getSession,
 	listPatients,
 	processTranscription,
@@ -100,6 +101,22 @@ api.get("/sessions/:sessionId/knowledge", (c) => {
 		return c.json({ error: "Knowledge base not found" }, 404);
 	}
 	return c.json(kb);
+});
+
+api.post("/sessions/:sessionId/soap", async (c) => {
+	const body = await c.req.json().catch(() => ({}));
+	const llmLanguage = (body as { llmLanguage?: string }).llmLanguage ?? "th";
+	try {
+		const soap = await generateSoap(
+			c.req.param("sessionId"),
+			llmLanguage as "th" | "en"
+		);
+		if (!soap) return c.json({ error: "Session not found" }, 404);
+		return c.json(soap);
+	} catch (err) {
+		console.error("[soap] LLM error:", err);
+		return c.json({ error: "SOAP generation failed" }, 500);
+	}
 });
 
 api.post("/transcribe-audio", async (c) => {
