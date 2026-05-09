@@ -1,3 +1,17 @@
+// NOTE: This file now calls the in-browser backend store directly.
+// The original API calls are preserved in services/api.ts (untouched).
+
+import {
+	answerChat,
+	deleteSession,
+	listPatients,
+	createSession as storeCreateSession,
+	generateSoap as storeGenerateSoap,
+	getSession as storeGetSession,
+	processTranscription as storeProcessTranscription,
+} from "@/lib/backend/consultation-store";
+import { getKnowledgeBase as getKB } from "@/lib/backend/knowledge-base";
+import { useSettingsStore } from "@/store/settings";
 import type {
 	AIResponse,
 	ConsultationState,
@@ -5,7 +19,6 @@ import type {
 	SessionCreate,
 	TranscriptionInput,
 } from "@/types";
-import { apiClient } from "./api";
 
 export interface SessionResponse {
 	sessionId: string;
@@ -18,63 +31,60 @@ export interface HealthResponse {
 }
 
 export function checkHealth(): Promise<HealthResponse> {
-	return apiClient.get<HealthResponse>("/health");
-}
-
-export function createSession(data: SessionCreate): Promise<SessionResponse> {
-	return apiClient.post<SessionResponse>("/sessions", data);
-}
-
-export function getSession(sessionId: string): Promise<ConsultationState> {
-	return apiClient.get<ConsultationState>(`/sessions/${sessionId}`);
-}
-
-export function processTranscription(
-	data: TranscriptionInput
-): Promise<AIResponse> {
-	return apiClient.post<AIResponse>(
-		`/sessions/${data.sessionId}/transcribe`,
-		data
-	);
-}
-
-export function endSession(sessionId: string): Promise<{ status: string }> {
-	return apiClient.delete<{ status: string }>(`/sessions/${sessionId}`);
-}
-
-export function createWebSocketConnection(
-	sessionId: string,
-	onMessage: (data: AIResponse) => void
-): WebSocket {
-	const wsUrl = `${process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000"}/api/ws/${sessionId}`;
-	const ws = new WebSocket(wsUrl);
-
-	ws.onmessage = (event) => {
-		const data = JSON.parse(event.data);
-		if (data.type === "update") {
-			onMessage(data);
-		}
-	};
-
-	return ws;
+	return Promise.resolve({ status: "ok", version: "0.1.0" });
 }
 
 export function getPatients(): Promise<PatientInfo[]> {
-	return apiClient.get<PatientInfo[]>("/patients");
+	return Promise.resolve(listPatients());
+}
+
+export async function createSession(
+	data: SessionCreate
+): Promise<SessionResponse> {
+	const session = storeCreateSession(data);
+	return { sessionId: session.sessionId, status: "created" };
+}
+
+export function getSession(sessionId: string): Promise<ConsultationState> {
+	const session = storeGetSession(sessionId);
+	if (!session) return Promise.reject(new Error("Session not found"));
+	return Promise.resolve(session);
+}
+
+export async function processTranscription(
+	data: TranscriptionInput
+): Promise<AIResponse> {
+	const result = await storeProcessTranscription(data);
+	if (!result) throw new Error("Session not found");
+	return result;
+}
+
+export function endSession(sessionId: string): Promise<{ status: string }> {
+	deleteSession(sessionId);
+	return Promise.resolve({ status: "ended" });
+}
+
+export function getPatientList(): Promise<PatientInfo[]> {
+	return Promise.resolve(listPatients());
 }
 
 export function chatSession(input: {
 	sessionId: string;
 	question: string;
 }): Promise<{ answer: string }> {
-	return apiClient.post<{ answer: string }>(
-		`/sessions/${input.sessionId}/chat`,
-		{ question: input.question }
+	const llmLanguage = useSettingsStore.getState().llmLanguage;
+	return answerChat(input.sessionId, input.question, llmLanguage).then(
+		(answer) => {
+			if (answer === null) throw new Error("Session not found");
+			return { answer };
+		}
 	);
 }
 
 export function getKnowledgeBase(sessionId: string): Promise<unknown> {
-	return apiClient.get(`/sessions/${sessionId}/knowledge`);
+	const kb = getKB(sessionId);
+	if (!kb) return Promise.reject(new Error("Knowledge base not found"));
+	return Promise.resolve(kb);
 }
 
 export interface SoapNote {
@@ -88,7 +98,8 @@ export function generateSoap(
 	sessionId: string,
 	llmLanguage: "th" | "en"
 ): Promise<SoapNote> {
-	return apiClient.post<SoapNote>(`/sessions/${sessionId}/soap`, {
-		llmLanguage,
+	return storeGenerateSoap(sessionId, llmLanguage).then((soap) => {
+		if (!soap) throw new Error("Session not found");
+		return soap;
 	});
 }
