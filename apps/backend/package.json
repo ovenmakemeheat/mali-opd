@@ -10,14 +10,14 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@my-better-t-app/env": "workspace:*",
+    "@mali-opd/env": "workspace:*",
     "dotenv": "catalog:",
     "hono": "^4.10.7",
     "openai": "^6.37.0",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@my-better-t-app/config": "workspace:*",
+    "@mali-opd/config": "workspace:*",
     "@types/bun": "^1.3.3",
     "typescript": "catalog:"
   }
