@@ -1,4 +1,4 @@
-import OpenAI from "openai";
+import { OpenAI } from "openai";
 import type { KnowledgeBase } from "./knowledge-base";
 import { buildKnowledgeBaseContext } from "./knowledge-base";
 import type {
