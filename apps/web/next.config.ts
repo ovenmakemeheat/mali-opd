@@ -1,4 +1,3 @@
-import "@mali-opd/env/web";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {

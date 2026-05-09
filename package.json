@@ -17,7 +17,7 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "turbo dev",
+    "dev": "turbo -F web -F backend dev",
     "build": "turbo build",
     "check-types": "turbo check-types",
     "dev:backend": "turbo -F backend dev",
