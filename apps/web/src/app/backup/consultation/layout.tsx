@@ -85,7 +85,7 @@ export default function ConsultationLayout({
 
 	const handleEndSession = async () => {
 		await endSession();
-		router.push("/consultation/session-active/summary");
+		router.push("/backup/consultation/session-active/summary");
 	};
 
 	const _handleNewSession = () => {
