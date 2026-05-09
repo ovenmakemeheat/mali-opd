@@ -74,8 +74,29 @@ const initialState = {
 	sttProvider: STT_PROVIDER,
 };
 
+interface SpeechRecEvent {
+	resultIndex: number;
+	results: SpeechRecognitionResultList;
+}
+interface SpeechRec {
+	abort: () => void;
+	continuous: boolean;
+	interimResults: boolean;
+	lang: string;
+	onend: (() => void) | null;
+	onerror: ((event: { error: string }) => void) | null;
+	onresult: ((event: SpeechRecEvent) => void) | null;
+	start: () => void;
+	stop: () => void;
+}
+type AnyWindow = Window &
+	typeof globalThis & {
+		SpeechRecognition?: new () => SpeechRec;
+		webkitSpeechRecognition?: new () => SpeechRec;
+	};
+
 // STT state kept outside store to avoid serialization
-let recognition: SpeechRecognition | null = null;
+let recognition: SpeechRec | null = null;
 let whisperSession: WhisperSession | null = null;
 let stoppingIntentionally = false;
 
@@ -224,7 +245,8 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 
 		// --- START: Web Speech API path ---
 		const SpeechRecognitionAPI =
-			window.SpeechRecognition ?? window.webkitSpeechRecognition;
+			(window as AnyWindow).SpeechRecognition ??
+			(window as AnyWindow).webkitSpeechRecognition;
 		if (!SpeechRecognitionAPI) {
 			set({ error: "Speech recognition is not supported in this browser." });
 			return;
@@ -233,7 +255,9 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 		stoppingIntentionally = false;
 
 		function startRecognition() {
-			const Ctor = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+			const Ctor =
+				(window as AnyWindow).SpeechRecognition ??
+				(window as AnyWindow).webkitSpeechRecognition;
 			if (!Ctor) return;
 
 			const rec = new Ctor();

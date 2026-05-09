@@ -140,10 +140,25 @@ export function startHybridRecording(callbacks: {
 		}
 
 		// --- Web Speech API: drives interim display and triggers flush ---
+		interface SpeechRec {
+			abort: () => void;
+			continuous: boolean;
+			interimResults: boolean;
+			lang: string;
+			onend: (() => void) | null;
+			onerror: ((event: { error: string }) => void) | null;
+			onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
+			start: () => void;
+			stop: () => void;
+		}
+		interface SpeechRecognitionResultEvent {
+			resultIndex: number;
+			results: SpeechRecognitionResultList;
+		}
 		type AnyWindow = Window &
 			typeof globalThis & {
-				SpeechRecognition?: new () => SpeechRecognition;
-				webkitSpeechRecognition?: new () => SpeechRecognition;
+				SpeechRecognition?: new () => SpeechRec;
+				webkitSpeechRecognition?: new () => SpeechRec;
 			};
 		const SpeechRecognitionAPI =
 			(window as AnyWindow).SpeechRecognition ??
@@ -157,16 +172,17 @@ export function startHybridRecording(callbacks: {
 			return { stop: () => undefined };
 		}
 
-		let rec: SpeechRecognition | null = null;
+		const SpeechRecognitionCtor = SpeechRecognitionAPI;
+		let rec: SpeechRec | null = null;
 
 		function startRecognition() {
 			if (stopped) return;
-			rec = new SpeechRecognitionAPI();
+			rec = new SpeechRecognitionCtor();
 			rec.continuous = true;
 			rec.interimResults = true;
 			rec.lang = navigator.language || "en-US";
 
-			rec.onresult = (event: SpeechRecognitionEvent) => {
+			rec.onresult = (event: SpeechRecognitionResultEvent) => {
 				let interim = "";
 				for (let i = event.resultIndex; i < event.results.length; i++) {
 					const result = event.results[i];

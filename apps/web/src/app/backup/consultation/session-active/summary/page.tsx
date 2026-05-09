@@ -84,7 +84,9 @@ export default function SummaryPage() {
 							Start New Consultation
 						</Button>
 						<Button
-							onClick={() => router.push("/consultation/session-active/note")}
+							onClick={() =>
+								router.push("/backup/consultation/session-active/note")
+							}
 							variant="outline"
 						>
 							View Note

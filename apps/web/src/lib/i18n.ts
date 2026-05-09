@@ -206,7 +206,7 @@ const strings = {
 	},
 } as const;
 
-export type Strings = typeof strings.th & typeof strings.en;
+export type Strings = typeof strings.th;
 
 export function getStrings(lang: Lang): Strings {
 	return strings[lang] as Strings;
