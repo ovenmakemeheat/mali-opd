@@ -13,8 +13,6 @@ import {
 	checkHealth,
 	createSession,
 	endSession,
-	generateSoap,
-	getKnowledgeBase,
 	getPatients,
 	getSession,
 } from "./consultation";
@@ -23,8 +21,6 @@ import {
 	getMockPatients,
 	processMockTranscription,
 } from "./mock";
-
-export { generateSoap, getKnowledgeBase };
 
 export async function createConsultationSession(
 	patient: PatientInfo,

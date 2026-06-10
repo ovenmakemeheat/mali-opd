@@ -1,9 +1,9 @@
-import { transcribeAudioBlob } from "@/lib/backend/stt";
+import { API_BASE } from "@/lib/config";
 
 /**
- * Whisper STT calling OpenRouter directly from the browser.
- * Records audio in chunks using MediaRecorder and transcribes each chunk
- * via OpenRouter openai/whisper-large-v3 — no backend required.
+ * Whisper STT via backend.
+ * Records audio in chunks using MediaRecorder and sends each chunk to
+ * POST /transcribe-audio which forwards to OpenRouter openai/whisper-large-v3.
  */
 
 export interface WhisperSession {
@@ -24,10 +24,18 @@ export function startWhisperRecording(callbacks: {
 		async function sendChunk(blob: Blob) {
 			if (blob.size < 1000) return; // skip near-silent chunks
 			try {
-				const text = (await transcribeAudioBlob(blob)).trim();
+				const form = new FormData();
+				form.append("audio", blob, "chunk.webm");
+				const res = await fetch(`${API_BASE}/transcribe-audio`, {
+					method: "POST",
+					body: form,
+				});
+				if (!res.ok) return;
+				const data = (await res.json()) as { text?: string };
+				const text = data.text?.trim();
 				if (text) callbacks.onTranscript(text);
 			} catch {
-				// transcription error — continue recording
+				// network error — continue recording
 			}
 		}
 
@@ -109,11 +117,23 @@ export function startHybridRecording(callbacks: {
 				return;
 			}
 			try {
-				const text = (await transcribeAudioBlob(blob)).trim();
+				const form = new FormData();
+				form.append("audio", blob, "chunk.webm");
+				const res = await fetch(`${API_BASE}/transcribe-audio`, {
+					method: "POST",
+					body: form,
+				});
 				callbacks.onInterim("");
+				if (!res.ok) {
+					// Whisper failed — fall back to Web Speech text
+					if (pendingText) callbacks.onTranscript(pendingText);
+					return;
+				}
+				const data = (await res.json()) as { text?: string };
+				const text = data.text?.trim();
 				callbacks.onTranscript(text || pendingText);
 			} catch {
-				// transcription error — fall back to Web Speech text
+				// network error — fall back to Web Speech text
 				callbacks.onInterim("");
 				if (pendingText) callbacks.onTranscript(pendingText);
 			}
