@@ -144,4 +144,4 @@ app.use(
 );
 app.route("/", api);
 
-export default app;
+export default handle(app);
