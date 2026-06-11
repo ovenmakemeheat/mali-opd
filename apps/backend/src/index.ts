@@ -1,7 +1,6 @@
 import { env } from "@mali-opd/env/backend";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { handle } from "hono/vercel";
 import {
 	answerChat,
 	createSession,
@@ -18,8 +17,6 @@ import {
 	TranscriptionInputSchema,
 } from "./schemas";
 import { transcribeAudio } from "./stt";
-
-export const runtime = "nodejs";
 
 const api = new Hono().basePath("/api");
 const app = new Hono();
@@ -144,4 +141,4 @@ app.use(
 );
 app.route("/", api);
 
-export default handle(app);
+export default app;

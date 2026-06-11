@@ -1,5 +1,3 @@
 {
-  "buildCommand": "bun run build",
-  "outputDirectory": "dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index" }]
+  "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
 }
