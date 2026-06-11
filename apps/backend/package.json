@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun run --hot src/index.ts",
-    "build": "bun build src/index.ts --outfile dist/index.js --target node --packages bundle",
+    "build": "bun build src/index.ts --outfile dist/index.js --target node --packages external",
     "start": "node dist/index.js",
     "check-types": "tsc --noEmit"
   },
