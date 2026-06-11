@@ -1,3 +1,12 @@
+import type {
+	AIResponse,
+	ChecklistItem,
+	ConsultationState,
+	Evidence,
+	PatientInfo,
+	SessionCreate,
+	TranscriptionInput,
+} from "../schemas";
 import {
 	deleteKnowledgeBase,
 	getKnowledgeBase,
@@ -10,15 +19,6 @@ import {
 	generateSoapWithLLM,
 	processTranscriptionWithLLM,
 } from "./llm";
-import type {
-	AIResponse,
-	ChecklistItem,
-	ConsultationState,
-	Evidence,
-	PatientInfo,
-	SessionCreate,
-	TranscriptionInput,
-} from "./schemas";
 
 const INITIAL_PATIENTS: PatientInfo[] = [
 	{

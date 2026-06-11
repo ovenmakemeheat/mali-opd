@@ -4,7 +4,7 @@ import type {
 	DifferentialDiagnosis,
 	Evidence,
 	Symptom,
-} from "./schemas";
+} from "../schemas";
 
 export interface KnowledgeEntry {
 	evidenceId: string;
