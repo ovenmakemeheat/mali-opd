@@ -1,3 +1,124 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+Mali OPD is an **ambient clinical intelligence** tool for OPD (outpatient) consultations. It listens to doctor-patient conversations via speech-to-text, extracts clinical facts in real time, suggests differential diagnoses, and generates SOAP notes — all powered by an LLM via OpenRouter.
+
+## Commands
+
+```bash
+# Development
+bun run dev           # Start web (port 3001) + backend (port 8000) together
+bun run dev:web       # Start only the Next.js frontend
+bun run dev:backend   # Start only the Hono backend
+
+# Build & type-check
+bun run build
+bun run check-types
+
+# Code quality (run before committing)
+bun x ultracite fix   # Auto-fix formatting and lint issues
+bun x ultracite check # Check without fixing
+
+# Database
+bun run db:push       # Push schema to DB
+bun run db:generate   # Regenerate Prisma client
+bun run db:migrate    # Run migrations
+bun run db:studio     # Open Prisma Studio
+```
+
+## Architecture
+
+### Monorepo Structure
+
+```
+mali-opd/
+├── apps/
+│   ├── web/        # Next.js 16 frontend (port 3001) — main app
+│   └── backend/    # Hono API server (port 8000) — AI + STT processing
+├── packages/
+│   ├── env/        # Typed env vars via @t3-oss/env — src/web.ts and src/backend.ts
+│   ├── auth/       # Better Auth configuration
+│   ├── db/         # Prisma schema + generated client (PostgreSQL)
+│   └── config/     # Shared tooling config
+```
+
+### Backend (`apps/backend`)
+
+Hono app with OpenAPIHono. Routes under `/api/`:
+- `GET /health` — health check
+- `GET/POST /patients` — patient CRUD
+- `POST /sessions` — create consultation session
+- `GET /sessions/:id` — get session state
+- `POST /sessions/:id/transcribe` — process transcript chunk through LLM
+- `POST /sessions/:id/soap` — generate SOAP note
+- `POST /sessions/:id/chat` — chat Q&A
+- `POST /transcribe-audio` — Whisper STT via OpenRouter
+
+All AI calls go through OpenRouter (not OpenAI SDK directly — uses raw `fetch`).
+
+Swagger UI available at `/api/docs`.
+
+### Frontend (`apps/web`)
+
+Next.js App Router. The entire UI is a single-page consultation flow:
+
+**State management** — Zustand stores:
+- `store/consultation.ts` — session lifecycle, STT recording, AI response merging, transcript segments
+- `store/settings.ts` — `uiLanguage` / `llmLanguage` (`"th"` | `"en"`), persisted
+
+**Service layer** (`src/services/`):
+- `index.ts` — unified entry point; switches between real and mock based on `NEXT_PUBLIC_MOCKUP_MODE`
+- `consultation.ts` — raw HTTP calls to the Hono backend via `ApiClient`
+- `stt.ts` — `startWhisperRecording` and `startHybridRecording` (browser MediaRecorder → backend Whisper)
+- `mock.ts` — fully offline mock data for UI development
+
+**UI flow**:
+1. Patient select screen → `startSession()` → creates backend session
+2. Consultation view (4 tabs: Mali / Notes / SOAP / Knowledge Base)
+3. Recording toggle → STT → `processTranscription()` → LLM → `updateFromAI()` merges into store
+
+**STT modes** (set via `NEXT_PUBLIC_STT_PROVIDER`):
+- `webspeech` — browser Web Speech API only
+- `whisper` — MediaRecorder chunks → backend `/transcribe-audio`
+- `hybrid` (default) — Web Speech for interim display + Whisper for accurate final text
+
+**i18n** — `lib/i18n.ts` contains all UI strings in `th` / `en`. Access via `useSettingsStore(s => s.t)`.
+
+### Environment Variables
+
+**Frontend** (`apps/web/.env.local`):
+```
+NEXT_PUBLIC_API_URL=http://localhost:8000/api
+NEXT_PUBLIC_SERVER_URL=http://localhost:3000
+NEXT_PUBLIC_WS_URL=ws://localhost:8000/api/ws
+NEXT_PUBLIC_MOCKUP_MODE=false          # "true" for offline dev (no backend needed)
+NEXT_PUBLIC_STT_PROVIDER=hybrid        # webspeech | whisper | hybrid
+```
+
+**Backend** (`.env` in root or `apps/backend`):
+```
+OPENROUTER_API_KEY=...                 # Required for LLM + Whisper
+PUBLIC_OPENROUTER_MODEL=google/gemini-2.5-flash-lite
+PUBLIC_STT_MODEL=openai/whisper-large-v3
+PORT=8000
+CORS_ORIGIN=*
+```
+
+See `.env.example` at the root for the full reference.
+
+### Key Patterns
+
+- **Mock mode**: Set `NEXT_PUBLIC_MOCKUP_MODE=true` to run the frontend with no backend. All service calls go to `services/mock.ts`.
+- **AI response merging**: `updateFromAI()` in the consultation store merges evidences, symptoms, and checklist items by ID/name — it does not replace arrays wholesale.
+- **Packages import path**: Use `@mali-opd/env/web` or `@mali-opd/env/backend` — not the package root.
+- **No barrel files**: Import directly from specific modules, not re-export indexes.
+- **`apps/web/src/app/backup/`**: Legacy backup pages — do not modify or use as reference.
+
+---
+
 # Ultracite Code Standards
 
 This project uses **Ultracite**, a zero-config preset that enforces strict code quality standards through automated formatting and linting.

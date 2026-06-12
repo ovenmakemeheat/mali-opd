@@ -1,4 +1,5 @@
 import { MOCKUP_MODE } from "@/lib/config";
+
 import type {
 	AIResponse,
 	ConsultationState,

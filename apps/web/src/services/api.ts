@@ -1,4 +1,4 @@
-import { API_BASE } from "@/lib/config";
+import { config } from "@/lib/config";
 
 export interface ApiClientConfig {
 	baseUrl: string;
@@ -49,4 +49,4 @@ class ApiClient {
 	}
 }
 
-export const apiClient = new ApiClient({ baseUrl: API_BASE });
+export const apiClient = new ApiClient({ baseUrl: config.NEXT_PUBLIC_API_URL });

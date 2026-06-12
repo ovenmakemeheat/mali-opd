@@ -1,5 +1,6 @@
 "use client";
 
+import { env } from "@mali-opd/env/web";
 import { Search, Stethoscope, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -7,7 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { MOCKUP_MODE } from "@/lib/config";
+
+const MOCKUP_MODE = env.NEXT_PUBLIC_MOCKUP_MODE === "true";
+
 import { useConsultationStore } from "@/store/consultation";
 import type { PatientInfo } from "@/types";
 

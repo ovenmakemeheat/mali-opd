@@ -3,6 +3,7 @@ import { Maximize, Minimize } from "lucide-react";
 import { useEffect, useState } from "react";
 import { MOCKUP_MODE } from "@/lib/config";
 import { ModeToggle } from "./mode-toggle";
+
 import { SettingsPanel } from "./settings-panel";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";

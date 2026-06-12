@@ -1,4 +1,4 @@
-import { API_BASE } from "@/lib/config";
+import { config } from "@/lib/config";
 
 /**
  * Whisper STT via backend.
@@ -26,10 +26,13 @@ export function startWhisperRecording(callbacks: {
 			try {
 				const form = new FormData();
 				form.append("audio", blob, "chunk.webm");
-				const res = await fetch(`${API_BASE}/transcribe-audio`, {
-					method: "POST",
-					body: form,
-				});
+				const res = await fetch(
+					`${config.NEXT_PUBLIC_API_URL}/transcribe-audio`,
+					{
+						method: "POST",
+						body: form,
+					}
+				);
 				if (!res.ok) return;
 				const data = (await res.json()) as { text?: string };
 				const text = data.text?.trim();
@@ -39,17 +42,21 @@ export function startWhisperRecording(callbacks: {
 			}
 		}
 
+		const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+			? "audio/webm;codecs=opus"
+			: "audio/webm";
+
 		function startChunk() {
 			if (stopped) return;
 			chunks = [];
-			recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+			recorder = new MediaRecorder(stream, { mimeType });
 
 			recorder.ondataavailable = (e) => {
 				if (e.data.size > 0) chunks.push(e.data);
 			};
 
 			recorder.onstop = () => {
-				const blob = new Blob(chunks, { type: "audio/webm" });
+				const blob = new Blob(chunks, { type: mimeType });
 				sendChunk(blob);
 				if (!stopped) startChunk();
 			};
@@ -90,27 +97,23 @@ export function startHybridRecording(callbacks: {
 		let recorder: MediaRecorder | null = null;
 		let stoppingIntentionally = false;
 
+		const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+			? "audio/webm;codecs=opus"
+			: "audio/webm";
+
 		// --- MediaRecorder: continuously collect audio chunks ---
 		function startRecorder() {
 			if (stopped) return;
-			recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+			recorder = new MediaRecorder(stream, { mimeType });
 			recorder.ondataavailable = (e) => {
 				if (e.data.size > 0) chunks.push(e.data);
 			};
 			recorder.start(500); // collect chunks every 500ms
 		}
 
-		// Flush buffered audio to Whisper and reset chunks.
+		// Send a complete webm blob to Whisper.
 		// pendingText is the Web Speech draft shown while waiting for Whisper.
-		async function flushToWhisper(pendingText: string) {
-			if (chunks.length === 0) {
-				// No audio buffered — fall back to Web Speech text directly
-				callbacks.onInterim("");
-				if (pendingText) callbacks.onTranscript(pendingText);
-				return;
-			}
-			const blob = new Blob(chunks, { type: "audio/webm" });
-			chunks = [];
+		async function sendToWhisper(blob: Blob, pendingText: string) {
 			if (blob.size < 1000) {
 				callbacks.onInterim("");
 				if (pendingText) callbacks.onTranscript(pendingText);
@@ -119,10 +122,13 @@ export function startHybridRecording(callbacks: {
 			try {
 				const form = new FormData();
 				form.append("audio", blob, "chunk.webm");
-				const res = await fetch(`${API_BASE}/transcribe-audio`, {
-					method: "POST",
-					body: form,
-				});
+				const res = await fetch(
+					`${config.NEXT_PUBLIC_API_URL}/transcribe-audio`,
+					{
+						method: "POST",
+						body: form,
+					}
+				);
 				callbacks.onInterim("");
 				if (!res.ok) {
 					// Whisper failed — fall back to Web Speech text
@@ -137,6 +143,25 @@ export function startHybridRecording(callbacks: {
 				callbacks.onInterim("");
 				if (pendingText) callbacks.onTranscript(pendingText);
 			}
+		}
+
+		// Stop the current recorder so the buffered chunks form a complete
+		// webm file (with container header), restart a fresh recorder for the
+		// next segment, then send the blob to Whisper.
+		function flushToWhisper(pendingText: string) {
+			const current = recorder;
+			if (!current || current.state !== "recording") {
+				callbacks.onInterim("");
+				if (pendingText) callbacks.onTranscript(pendingText);
+				return;
+			}
+			current.onstop = () => {
+				const blob = new Blob(chunks, { type: mimeType });
+				chunks = [];
+				startRecorder(); // fresh recorder → fresh webm header
+				void sendToWhisper(blob, pendingText);
+			};
+			current.stop();
 		}
 
 		// --- Web Speech API: drives interim display and triggers flush ---

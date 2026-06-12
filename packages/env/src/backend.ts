@@ -6,7 +6,7 @@ export const env = createEnv({
 	server: {
 		PORT: z.coerce.number().default(8000),
 		HOST: z.string().default("0.0.0.0"),
-		WEB_ORIGIN: z.string().url(),
+		CORS_ORIGIN: z.string().default("*"),
 		OPENROUTER_API_KEY: z.string().min(1),
 		NODE_ENV: z
 			.enum(["development", "production", "test"])
@@ -15,7 +15,7 @@ export const env = createEnv({
 	clientPrefix: "PUBLIC_",
 	client: {
 		PUBLIC_OPENROUTER_MODEL: z.string().default("google/gemini-2.5-flash-lite"),
-		PUBLIC_STT_MODEL: z.string().default("openai/whisper-large-v3"),
+		PUBLIC_STT_MODEL: z.string().default("openai/whisper-large-v3-turbo"),
 	},
 	runtimeEnv: process.env,
 	emptyStringAsUndefined: true,

@@ -1,5 +1,6 @@
 "use client";
 
+import { env } from "@mali-opd/env/web";
 import { ClipboardList, FileText, Stethoscope } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -10,7 +11,9 @@ import { GlobalEvidenceViewer } from "@/components/consultation/global-evidence-
 import { RecordingIndicator } from "@/components/consultation/recording-indicator";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { MOCKUP_MODE } from "@/lib/config";
+
+const MOCKUP_MODE = env.NEXT_PUBLIC_MOCKUP_MODE === "true";
+
 import { getMockConsultationState } from "@/services/mock";
 import { useConsultationStore } from "@/store/consultation";
 

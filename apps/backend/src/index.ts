@@ -14,10 +14,13 @@ const app = new Hono();
 app.get("/", (c) => c.text("Mali OPD API is running."));
 api.get("/", (c) => c.text("Mali OPD API Base"));
 
+const corsOrigins = env.CORS_ORIGIN.split(",").map((o) => o.trim());
+
 app.use(
 	"*",
 	cors({
-		origin: env.WEB_ORIGIN,
+		origin:
+			corsOrigins.length === 1 && corsOrigins[0] === "*" ? "*" : corsOrigins,
 		allowHeaders: ["Content-Type", "Authorization"],
 		allowMethods: ["GET", "POST", "DELETE", "OPTIONS"],
 		credentials: true,

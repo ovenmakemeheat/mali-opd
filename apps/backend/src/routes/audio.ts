@@ -31,10 +31,14 @@ audioRouter.openapi(
 	}),
 	async (c) => {
 		const formData = await c.req.formData();
-		const audio = formData.get("audio");
-		if (!(audio instanceof File)) {
+		const raw = formData.get("audio");
+		if (!(raw instanceof File) && !(raw instanceof Blob)) {
 			return c.json({ error: "Missing audio file" }, 400);
 		}
+		const audio =
+			raw instanceof File
+				? raw
+				: new File([raw], "chunk.webm", { type: raw.type || "audio/webm" });
 		try {
 			const text = await transcribeAudio(audio);
 			return c.json({ text });

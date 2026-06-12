@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { STT_PROVIDER } from "@/lib/config";
+import { config } from "@/lib/config";
 import {
 	createConsultationSession,
 	endConsultationSession,
@@ -71,7 +71,7 @@ const initialState = {
 	isProcessing: false,
 	processingStage: null,
 	error: null,
-	sttProvider: STT_PROVIDER,
+	sttProvider: config.NEXT_PUBLIC_STT_PROVIDER,
 };
 
 interface SpeechRecEvent {
@@ -183,8 +183,27 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 
 		if (typeof window === "undefined") return;
 
+		// Check for Web Speech API support
+		const isSpeechSupported = !!(
+			(window as AnyWindow).SpeechRecognition ||
+			(window as AnyWindow).webkitSpeechRecognition
+		);
+
+		// Fallback to whisper if requested provider needs Web Speech but it's unavailable
+		let activeProvider = get().sttProvider;
+		if (
+			!isSpeechSupported &&
+			(activeProvider === "hybrid" || activeProvider === "webspeech")
+		) {
+			console.warn(
+				`Browser does not support Web Speech API. Falling back to whisper STT.`
+			);
+			activeProvider = "whisper";
+			set({ sttProvider: "whisper" }); // Persist the fallback
+		}
+
 		// --- START: Whisper path ---
-		if (get().sttProvider === "whisper") {
+		if (activeProvider === "whisper") {
 			set({ isRecording: true });
 			startWhisperRecording({
 				onTranscript: (text) => {

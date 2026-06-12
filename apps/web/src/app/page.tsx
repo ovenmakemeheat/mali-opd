@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MOCKUP_MODE } from "@/lib/config";
 import { getPatientList } from "@/services";
+
 import { getMockConsultationState } from "@/services/mock";
 import { useConsultationStore } from "@/store/consultation";
 import { useSettingsStore } from "@/store/settings";

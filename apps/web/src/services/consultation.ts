@@ -1,3 +1,4 @@
+import { config } from "@/lib/config";
 import type {
 	AIResponse,
 	ConsultationState,
@@ -46,7 +47,7 @@ export function createWebSocketConnection(
 	sessionId: string,
 	onMessage: (data: AIResponse) => void
 ): WebSocket {
-	const wsUrl = `${process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000"}/api/ws/${sessionId}`;
+	const wsUrl = `${config.NEXT_PUBLIC_WS_URL}/api/ws/${sessionId}`;
 	const ws = new WebSocket(wsUrl);
 
 	ws.onmessage = (event) => {
