@@ -70,7 +70,7 @@ export function ChatDrawer() {
 	};
 
 	return (
-		<div className="flex min-h-screen">
+		<div className="flex h-full min-h-0">
 			<button
 				aria-label="Toggle chat"
 				className="flex w-8 items-center justify-center border-x bg-card text-muted-foreground transition-colors hover:text-foreground"

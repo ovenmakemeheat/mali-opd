@@ -28,18 +28,19 @@ export function StaticSection() {
 	const t = useSettingsStore((s) => s.t);
 
 	const [editing, setEditing] = useState(false);
+	const v = patient?.vitals;
 	const [form, setForm] = useState<EditableFields>({
 		name: patient?.name ?? "",
 		age: patient?.age != null ? String(patient.age) : "",
-		gender: patient?.gender ?? "male",
-		weight: "72",
-		height: "170",
-		bmi: "24.9",
-		pulse: "78",
-		sysBP: "128",
-		diasBP: "82",
-		spo2: "98",
-		temp: "36.8",
+		gender: patient?.gender ?? "",
+		weight: v?.weight ?? "",
+		height: v?.height ?? "",
+		bmi: v?.bmi ?? "",
+		pulse: v?.pulse ?? "",
+		sysBP: v?.sysBP ?? "",
+		diasBP: v?.diasBP ?? "",
+		spo2: v?.spo2 ?? "",
+		temp: v?.temp ?? "",
 	});
 
 	const handleSave = () => {
@@ -64,9 +65,24 @@ export function StaticSection() {
 		setEditing(false);
 	};
 
+	const numericKeys = new Set<keyof EditableFields>([
+		"age",
+		"weight",
+		"height",
+		"bmi",
+		"pulse",
+		"sysBP",
+		"diasBP",
+		"spo2",
+		"temp",
+	]);
+
 	const setField =
-		(key: keyof EditableFields) => (e: React.ChangeEvent<HTMLInputElement>) =>
-			setForm((prev) => ({ ...prev, [key]: e.target.value }));
+		(key: keyof EditableFields) => (e: React.ChangeEvent<HTMLInputElement>) => {
+			const val = e.target.value;
+			if (numericKeys.has(key) && val !== "" && Number(val) < 0) return;
+			setForm((prev) => ({ ...prev, [key]: val }));
+		};
 
 	const genderLabel = (v: string) => {
 		if (v === "male") return t.genderMale;
@@ -90,10 +106,11 @@ export function StaticSection() {
 		];
 
 	const displayValue = (key: keyof EditableFields) => {
-		const v = form[key];
+		const val = form[key];
+		if (!val) return "—";
 		const field = fields.find((f) => f.key === key);
-		if (key === "gender") return genderLabel(v);
-		return field?.unit ? `${v} ${field.unit}` : v;
+		if (key === "gender") return genderLabel(val);
+		return field?.unit ? `${val} ${field.unit}` : val;
 	};
 
 	return (

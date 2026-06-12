@@ -42,7 +42,7 @@ export function MessageDrawer() {
 	const hasContent = transcriptSegments.length > 0 || interimText;
 
 	return (
-		<div className="flex min-h-screen">
+		<div className="flex h-full min-h-0">
 			<div
 				className={`overflow-hidden transition-all duration-300 ease-in-out ${
 					open ? "w-64 opacity-100" : "w-0 opacity-0"

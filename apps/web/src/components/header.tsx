@@ -51,7 +51,7 @@ export default function Header() {
 	}
 
 	return (
-		<header className="flex h-14 items-center justify-between gap-4 border-border border-b bg-background px-5">
+		<header className="flex h-10 items-center justify-between gap-4 border-border border-b bg-background px-5">
 			<div className="flex items-center gap-2">
 				<span
 					className="font-extrabold text-lg text-primary tracking-tight"

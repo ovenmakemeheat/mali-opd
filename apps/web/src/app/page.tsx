@@ -30,6 +30,14 @@ function PatientSelectScreen() {
 	const [patients, setPatients] = useState<PatientInfo[]>([]);
 	const [name, setName] = useState("");
 	const [age, setAge] = useState("");
+	const [gender, setGender] = useState("");
+	const [weight, setWeight] = useState("");
+	const [height, setHeight] = useState("");
+	const [pulse, setPulse] = useState("");
+	const [sysBP, setSysBP] = useState("");
+	const [diasBP, setDiasBP] = useState("");
+	const [spo2, setSpo2] = useState("");
+	const [temp, setTemp] = useState("");
 
 	useEffect(() => {
 		getPatientList()
@@ -37,24 +45,48 @@ function PatientSelectScreen() {
 			.catch(() => {});
 	}, []);
 
+	const nonNegative =
+		(setter: (v: string) => void) =>
+		(e: React.ChangeEvent<HTMLInputElement>) => {
+			const v = e.target.value;
+			if (v === "" || Number(v) >= 0) setter(v);
+		};
+
 	const handleSelect = (patient: PatientInfo) => startSession(patient);
 
 	const handleNew = () => {
 		if (!name.trim()) {
 			return;
 		}
+		const bmi =
+			weight && height
+				? (Number(weight) / (Number(height) / 100) ** 2).toFixed(1)
+				: undefined;
 		startSession({
 			id: `new_${Date.now()}`,
 			name: name.trim(),
 			age: age ? Number(age) : null,
-			gender: null,
+			gender: (gender as "male" | "female" | "other") || null,
 			history: [],
+			vitals: {
+				weight: weight || undefined,
+				height: height || undefined,
+				bmi: bmi || undefined,
+				pulse: pulse || undefined,
+				sysBP: sysBP || undefined,
+				diasBP: diasBP || undefined,
+				spo2: spo2 || undefined,
+				temp: temp || undefined,
+			},
 		});
 	};
 
 	return (
 		<div className="flex h-full items-center justify-center bg-background">
 			<div className="flex w-80 flex-col gap-6">
+				<div className="rounded-md border border-yellow-500/50 bg-yellow-50 px-3 py-2 text-sm text-yellow-800 dark:bg-yellow-950/30 dark:text-yellow-200">
+					{t.chromeCaution}
+				</div>
 				<div>
 					<h1 className="font-semibold text-lg">{t.startConsultation}</h1>
 					<p className="text-muted-foreground text-sm">{t.selectOrAdd}</p>
@@ -92,14 +124,113 @@ function PatientSelectScreen() {
 							value={name}
 						/>
 					</div>
+					<div className="grid grid-cols-2 gap-2">
+						<div className="flex flex-col gap-1.5">
+							<Label htmlFor="patient-age">{t.age}</Label>
+							<Input
+								id="patient-age"
+								min="0"
+								onChange={nonNegative(setAge)}
+								placeholder={t.agePlaceholder}
+								type="number"
+								value={age}
+							/>
+						</div>
+						<div className="flex flex-col gap-1.5">
+							<Label htmlFor="patient-gender">{t.fieldGender}</Label>
+							<select
+								className="flex h-9 w-full rounded-md border border-input bg-background text-foreground px-3 py-1 text-sm shadow-xs"
+								id="patient-gender"
+								onChange={(e) => setGender(e.target.value)}
+								value={gender}
+							>
+								<option value="">—</option>
+								<option value="male">{t.genderMale}</option>
+								<option value="female">{t.genderFemale}</option>
+								<option value="other">{t.genderOther}</option>
+							</select>
+						</div>
+					</div>
+					<div className="grid grid-cols-2 gap-2">
+						<div className="flex flex-col gap-1.5">
+							<Label htmlFor="patient-weight">
+								{t.fieldWeight} ({t.unitWeight})
+							</Label>
+							<Input
+								id="patient-weight"
+								min="0"
+								onChange={nonNegative(setWeight)}
+								type="number"
+								value={weight}
+							/>
+						</div>
+						<div className="flex flex-col gap-1.5">
+							<Label htmlFor="patient-height">
+								{t.fieldHeight} ({t.unitHeight})
+							</Label>
+							<Input
+								id="patient-height"
+								min="0"
+								onChange={nonNegative(setHeight)}
+								type="number"
+								value={height}
+							/>
+						</div>
+					</div>
+					<div className="grid grid-cols-2 gap-2">
+						<div className="flex flex-col gap-1.5">
+							<Label htmlFor="patient-pulse">
+								{t.fieldPulse} ({t.unitPulse})
+							</Label>
+							<Input
+								id="patient-pulse"
+								min="0"
+								onChange={nonNegative(setPulse)}
+								type="number"
+								value={pulse}
+							/>
+						</div>
+						<div className="flex flex-col gap-1.5">
+							<Label htmlFor="patient-temp">{t.fieldTemp} (°C)</Label>
+							<Input
+								id="patient-temp"
+								min="0"
+								onChange={nonNegative(setTemp)}
+								type="number"
+								value={temp}
+							/>
+						</div>
+					</div>
+					<div className="grid grid-cols-2 gap-2">
+						<div className="flex flex-col gap-1.5">
+							<Label htmlFor="patient-sysbp">{t.fieldSysBP} (mmHg)</Label>
+							<Input
+								id="patient-sysbp"
+								min="0"
+								onChange={nonNegative(setSysBP)}
+								type="number"
+								value={sysBP}
+							/>
+						</div>
+						<div className="flex flex-col gap-1.5">
+							<Label htmlFor="patient-diasbp">{t.fieldDiasBP} (mmHg)</Label>
+							<Input
+								id="patient-diasbp"
+								min="0"
+								onChange={nonNegative(setDiasBP)}
+								type="number"
+								value={diasBP}
+							/>
+						</div>
+					</div>
 					<div className="flex flex-col gap-1.5">
-						<Label htmlFor="patient-age">{t.age}</Label>
+						<Label htmlFor="patient-spo2">{t.fieldSpo2} (%)</Label>
 						<Input
-							id="patient-age"
-							onChange={(e) => setAge(e.target.value)}
-							placeholder={t.agePlaceholder}
+							id="patient-spo2"
+							min="0"
+							onChange={nonNegative(setSpo2)}
 							type="number"
-							value={age}
+							value={spo2}
 						/>
 					</div>
 					<Button disabled={!name.trim() || isProcessing} onClick={handleNew}>

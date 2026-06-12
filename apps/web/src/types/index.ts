@@ -58,12 +58,24 @@ export const DifferentialDiagnosisSchema = z.object({
 	missingEvidence: z.array(MissingEvidenceSchema),
 });
 
+export const VitalsSchema = z.object({
+	weight: z.string().optional(),
+	height: z.string().optional(),
+	bmi: z.string().optional(),
+	pulse: z.string().optional(),
+	sysBP: z.string().optional(),
+	diasBP: z.string().optional(),
+	spo2: z.string().optional(),
+	temp: z.string().optional(),
+});
+
 export const PatientInfoSchema = z.object({
 	id: z.string(),
 	name: z.string(),
 	age: z.number().nullable(),
 	gender: z.enum(["male", "female", "other"]).nullable(),
 	history: z.array(z.string()),
+	vitals: VitalsSchema.optional(),
 });
 
 export const TranscriptSegmentSchema = z.object({

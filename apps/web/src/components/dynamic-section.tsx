@@ -62,13 +62,7 @@ const ICONS: ComponentType<{ className?: string }>[] = [
 	Neurology,
 ];
 
-const INITIAL_PARAMS = [
-	{ label: "Blood Pressure", value: "120/80 mmHg" },
-	{ label: "Heart Rate", value: "72 bpm" },
-	{ label: "Temperature", value: "36.8 °C" },
-	{ label: "Weight", value: "65 kg" },
-	{ label: "Height", value: "170 cm" },
-];
+const INITIAL_PARAMS: { label: string; value: string }[] = [];
 
 function toPriority(isRedFlag: boolean, confidence: number): Priority {
 	if (isRedFlag || confidence >= 0.6) {

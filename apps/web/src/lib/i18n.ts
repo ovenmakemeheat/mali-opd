@@ -11,6 +11,8 @@ const strings = {
 		llmLanguage: "ภาษา AI",
 		langThai: "ไทย",
 		langEnglish: "English",
+		chromeCaution:
+			"แนะนำให้ใช้ Google Chrome เพื่อประสบการณ์การใช้งานที่ดีที่สุด (รองรับการบันทึกเสียงและ Speech-to-Text)",
 		// Patient select
 		startConsultation: "เริ่มการตรวจ OPD",
 		selectOrAdd: "เลือกผู้ป่วยหรือเพิ่มใหม่",
@@ -112,6 +114,8 @@ const strings = {
 		llmLanguage: "AI Language",
 		langThai: "Thai",
 		langEnglish: "English",
+		chromeCaution:
+			"For the best experience, please use Google Chrome (supports audio recording and Speech-to-Text).",
 		// Patient select
 		startConsultation: "Start OPD Consultation",
 		selectOrAdd: "Select a patient or add new",

@@ -27,6 +27,16 @@ const INITIAL_PATIENTS: PatientInfo[] = [
 		age: 45,
 		gender: "male",
 		history: ["Hypertension", "Type 2 Diabetes"],
+		vitals: {
+			weight: "82",
+			height: "175",
+			bmi: "26.8",
+			pulse: "78",
+			sysBP: "138",
+			diasBP: "88",
+			spo2: "97",
+			temp: "36.7",
+		},
 	},
 	{
 		id: "P002",
@@ -34,6 +44,16 @@ const INITIAL_PATIENTS: PatientInfo[] = [
 		age: 32,
 		gender: "female",
 		history: ["Asthma"],
+		vitals: {
+			weight: "58",
+			height: "163",
+			bmi: "21.8",
+			pulse: "72",
+			sysBP: "118",
+			diasBP: "76",
+			spo2: "98",
+			temp: "36.5",
+		},
 	},
 	{
 		id: "P003",
@@ -41,6 +61,16 @@ const INITIAL_PATIENTS: PatientInfo[] = [
 		age: 58,
 		gender: "male",
 		history: ["Coronary Artery Disease", "Hyperlipidemia"],
+		vitals: {
+			weight: "75",
+			height: "170",
+			bmi: "26.0",
+			pulse: "68",
+			sysBP: "142",
+			diasBP: "90",
+			spo2: "96",
+			temp: "36.6",
+		},
 	},
 ];
 

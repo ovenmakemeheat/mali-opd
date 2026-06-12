@@ -71,9 +71,9 @@ export default function RootLayout({
 				suppressHydrationWarning
 			>
 				<Providers>
-					<div className="grid h-svh grid-rows-[auto_1fr]">
+					<div className="fixed inset-0 flex flex-col overflow-hidden">
 						<Header />
-						<main className="h-full min-h-0">{children}</main>
+						<main className="min-h-0 flex-1 overflow-hidden">{children}</main>
 					</div>
 				</Providers>
 			</body>
