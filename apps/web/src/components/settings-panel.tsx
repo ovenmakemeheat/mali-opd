@@ -20,7 +20,7 @@ function LangToggle({
 	onChange: (l: Lang) => void;
 }) {
 	return (
-		<div className="flex rounded border border-border overflow-hidden text-xs">
+		<div className="flex overflow-hidden rounded border border-border text-xs">
 			<button
 				className={`px-2.5 py-1 transition-colors ${value === "th" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
 				onClick={() => onChange("th")}

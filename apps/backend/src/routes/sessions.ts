@@ -37,7 +37,7 @@ sessionsRouter.openapi(
 			400: { description: "Invalid session payload" },
 		},
 	}),
-	async (c) => {
+	(c) => {
 		const body = c.req.valid("json");
 		const session = createSession(body);
 		return c.json({ sessionId: session.sessionId, status: "created" });
@@ -65,7 +65,7 @@ sessionsRouter.openapi(
 		if (!session) {
 			return c.json({ error: "Session not found" }, 404);
 		}
-		return c.json(session as any);
+		return c.json(session as z.infer<typeof ConsultationStateSchema>);
 	}
 );
 
@@ -229,7 +229,9 @@ sessionsRouter.openapi(
 		const llmLanguage = body.llmLanguage ?? "th";
 		try {
 			const soap = await generateSoap(sessionId, llmLanguage);
-			if (!soap) return c.json({ error: "Session not found" }, 404);
+			if (!soap) {
+				return c.json({ error: "Session not found" }, 404);
+			}
 			return c.json(soap);
 		} catch (err) {
 			console.error("[soap] LLM error:", err);

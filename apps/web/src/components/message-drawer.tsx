@@ -26,9 +26,13 @@ export function MessageDrawer() {
 		const map = new Map<string, string[]>();
 		for (const diff of differentials) {
 			for (const se of diff.supportingEvidence) {
-				if (!se.evidenceId) continue;
+				if (!se.evidenceId) {
+					continue;
+				}
 				const existing = map.get(se.evidenceId) ?? [];
-				if (!existing.includes(diff.diagnosis)) existing.push(diff.diagnosis);
+				if (!existing.includes(diff.diagnosis)) {
+					existing.push(diff.diagnosis);
+				}
 				map.set(se.evidenceId, existing);
 			}
 		}
@@ -74,11 +78,7 @@ export function MessageDrawer() {
 					</div>
 
 					<div className="flex-1 overflow-y-auto overscroll-contain px-3 py-3">
-						{!hasContent ? (
-							<p className="text-muted-foreground text-sm italic">
-								{isRecording ? t.listening : t.pressRecord}
-							</p>
-						) : (
+						{hasContent ? (
 							<div className="space-y-2">
 								{transcriptSegments.map((seg, i) => {
 									const tags = seg.evidenceId
@@ -122,7 +122,7 @@ export function MessageDrawer() {
 								{/* Live interim text — shown while speech is being recognized */}
 								{interimText && (
 									<div className="border-border border-b border-dashed py-2 last:border-0">
-										<p className="text-muted-foreground/70 text-sm leading-relaxed italic">
+										<p className="text-muted-foreground/70 text-sm italic leading-relaxed">
 											{interimText}
 										</p>
 									</div>
@@ -130,6 +130,10 @@ export function MessageDrawer() {
 
 								<div ref={bottomRef} />
 							</div>
+						) : (
+							<p className="text-muted-foreground text-sm italic">
+								{isRecording ? t.listening : t.pressRecord}
+							</p>
 						)}
 					</div>
 
@@ -162,7 +166,7 @@ export function MessageDrawer() {
 							</span>
 						)}
 						<select
-							className="rounded border border-border bg-background px-2 py-0.5 text-xs text-foreground disabled:opacity-50"
+							className="rounded border border-border bg-background px-2 py-0.5 text-foreground text-xs disabled:opacity-50"
 							disabled={isRecording}
 							onChange={(e) =>
 								setSttProvider(

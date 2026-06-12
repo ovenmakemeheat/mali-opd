@@ -162,10 +162,14 @@ export async function processTranscription(
 	input: TranscriptionInput
 ): Promise<AIResponse | null> {
 	const session = sessions.get(input.sessionId);
-	if (!session) return null;
+	if (!session) {
+		return null;
+	}
 
 	const kb = getKnowledgeBase(input.sessionId);
-	if (!kb) return null;
+	if (!kb) {
+		return null;
+	}
 
 	const now = new Date().toISOString();
 	const evidence: Evidence = {
@@ -218,28 +222,36 @@ export async function processTranscription(
 	return response;
 }
 
-export async function answerChat(
+export function answerChat(
 	sessionId: string,
 	question: string
-): Promise<string | null> {
+): Promise<string | null> | null {
 	const session = sessions.get(sessionId);
-	if (!session) return null;
+	if (!session) {
+		return null;
+	}
 
 	const kb = getKnowledgeBase(sessionId);
-	if (!kb) return null;
+	if (!kb) {
+		return null;
+	}
 
 	return answerChatWithLLM(session, kb, question);
 }
 
-export async function generateSoap(
+export function generateSoap(
 	sessionId: string,
 	llmLanguage: "th" | "en" = "th"
-): Promise<SoapNote | null> {
+): Promise<SoapNote | null> | null {
 	const session = sessions.get(sessionId);
-	if (!session) return null;
+	if (!session) {
+		return null;
+	}
 
 	const kb = getKnowledgeBase(sessionId);
-	if (!kb) return null;
+	if (!kb) {
+		return null;
+	}
 
 	return generateSoapWithLLM(session, kb, llmLanguage);
 }

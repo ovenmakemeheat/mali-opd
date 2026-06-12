@@ -42,14 +42,18 @@ function PatientSelectScreen() {
 	useEffect(() => {
 		getPatientList()
 			.then(setPatients)
-			.catch(() => {});
+			.catch(() => {
+				// backend unreachable — keep empty patient list
+			});
 	}, []);
 
 	const nonNegative =
 		(setter: (v: string) => void) =>
 		(e: React.ChangeEvent<HTMLInputElement>) => {
 			const v = e.target.value;
-			if (v === "" || Number(v) >= 0) setter(v);
+			if (v === "" || Number(v) >= 0) {
+				setter(v);
+			}
 		};
 
 	const handleSelect = (patient: PatientInfo) => startSession(patient);
@@ -139,7 +143,7 @@ function PatientSelectScreen() {
 						<div className="flex flex-col gap-1.5">
 							<Label htmlFor="patient-gender">{t.fieldGender}</Label>
 							<select
-								className="flex h-9 w-full rounded-md border border-input bg-background text-foreground px-3 py-1 text-sm shadow-xs"
+								className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-foreground text-sm shadow-xs"
 								id="patient-gender"
 								onChange={(e) => setGender(e.target.value)}
 								value={gender}
@@ -283,7 +287,9 @@ function ConsultationPage() {
 		});
 	}, [sessionId, startSession, updateFromAI, addTranscriptSegment]);
 
-	if (!mounted) return null;
+	if (!mounted) {
+		return null;
+	}
 
 	if (!sessionId || phase === "start") {
 		if (MOCKUP_MODE) {

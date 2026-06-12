@@ -44,7 +44,9 @@ export function SoapTab() {
 	const [copied, setCopied] = useState(false);
 
 	const handleGenerate = async () => {
-		if (!sessionId) return;
+		if (!sessionId) {
+			return;
+		}
 		setLoading(true);
 		setError(null);
 		try {
@@ -58,7 +60,9 @@ export function SoapTab() {
 	};
 
 	const handleCopy = () => {
-		if (!soap) return;
+		if (!soap) {
+			return;
+		}
 		const text = [
 			`${t.soapSubjective}\n${soap.subjective}`,
 			`${t.soapObjective}\n${soap.objective}`,
@@ -113,7 +117,7 @@ export function SoapTab() {
 			</div>
 
 			{/* Content */}
-			{!soap && !loading && (
+			{!(soap || loading) && (
 				<div className="flex flex-1 items-center justify-center">
 					<p className="max-w-xs text-center text-muted-foreground text-sm">
 						{error ?? t.soapEmpty}

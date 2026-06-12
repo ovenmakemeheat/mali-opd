@@ -149,7 +149,9 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 				set((state) => {
 					const segments = [...state.transcriptSegments];
 					const last = segments.findLast((s) => s.text === text);
-					if (last) last.evidenceId = evidenceId;
+					if (last) {
+						last.evidenceId = evidenceId;
+					}
 					return { transcriptSegments: segments };
 				});
 			}
@@ -181,7 +183,9 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 			return;
 		}
 
-		if (typeof window === "undefined") return;
+		if (typeof window === "undefined") {
+			return;
+		}
 
 		// Check for Web Speech API support
 		const isSpeechSupported = !!(
@@ -196,7 +200,7 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 			(activeProvider === "hybrid" || activeProvider === "webspeech")
 		) {
 			console.warn(
-				`Browser does not support Web Speech API. Falling back to whisper STT.`
+				"Browser does not support Web Speech API. Falling back to whisper STT."
 			);
 			activeProvider = "whisper";
 			set({ sttProvider: "whisper" }); // Persist the fallback
@@ -277,7 +281,9 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 			const Ctor =
 				(window as AnyWindow).SpeechRecognition ??
 				(window as AnyWindow).webkitSpeechRecognition;
-			if (!Ctor) return;
+			if (!Ctor) {
+				return;
+			}
 
 			const rec = new Ctor();
 			rec.continuous = true;
@@ -288,10 +294,14 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 				let interim = "";
 				for (let i = event.resultIndex; i < event.results.length; i++) {
 					const result = event.results[i];
-					if (!result) continue;
+					if (!result) {
+						continue;
+					}
 					if (result.isFinal) {
 						const text = result[0]?.transcript?.trim() ?? "";
-						if (!text) continue;
+						if (!text) {
+							continue;
+						}
 						set({ interimText: "" });
 						get().addTranscriptSegment({
 							id: `ts_${Date.now()}`,
@@ -303,11 +313,15 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 						interim += result[0]?.transcript ?? "";
 					}
 				}
-				if (interim) set({ interimText: interim });
+				if (interim) {
+					set({ interimText: interim });
+				}
 			};
 
 			rec.onerror = (event) => {
-				if (event.error === "no-speech") return;
+				if (event.error === "no-speech") {
+					return;
+				}
 				set({ error: `Speech error: ${event.error}`, isRecording: false });
 				recognition = null;
 				stoppingIntentionally = true;

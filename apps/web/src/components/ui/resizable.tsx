@@ -1,4 +1,3 @@
-// biome-ignore lint/performance/noNamespaceImport: Shadcn structural requirement
 import * as ResizablePrimitive from "react-resizable-panels";
 
 import { cn } from "@/lib/utils";

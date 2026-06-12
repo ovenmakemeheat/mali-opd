@@ -23,7 +23,9 @@ export function startWhisperRecording(callbacks: {
 		let chunks: Blob[] = [];
 
 		async function sendChunk(blob: Blob) {
-			if (blob.size < 1000) return; // skip near-silent chunks
+			if (blob.size < 1000) {
+				return; // skip near-silent chunks
+			}
 			try {
 				const wav = await blobToWav(blob);
 				const form = new FormData();
@@ -35,10 +37,14 @@ export function startWhisperRecording(callbacks: {
 						body: form,
 					}
 				);
-				if (!res.ok) return;
+				if (!res.ok) {
+					return;
+				}
 				const data = (await res.json()) as { text?: string };
 				const text = data.text?.trim();
-				if (text) callbacks.onTranscript(text);
+				if (text) {
+					callbacks.onTranscript(text);
+				}
 			} catch {
 				// network error — continue recording
 			}
@@ -49,23 +55,31 @@ export function startWhisperRecording(callbacks: {
 			: "audio/webm";
 
 		function startChunk() {
-			if (stopped) return;
+			if (stopped) {
+				return;
+			}
 			chunks = [];
 			recorder = new MediaRecorder(stream, { mimeType });
 
 			recorder.ondataavailable = (e) => {
-				if (e.data.size > 0) chunks.push(e.data);
+				if (e.data.size > 0) {
+					chunks.push(e.data);
+				}
 			};
 
 			recorder.onstop = () => {
 				const blob = new Blob(chunks, { type: mimeType });
 				sendChunk(blob);
-				if (!stopped) startChunk();
+				if (!stopped) {
+					startChunk();
+				}
 			};
 
 			recorder.start();
 			setTimeout(() => {
-				if (recorder?.state === "recording") recorder.stop();
+				if (recorder?.state === "recording") {
+					recorder.stop();
+				}
 			}, CHUNK_MS);
 		}
 
@@ -74,8 +88,12 @@ export function startWhisperRecording(callbacks: {
 		return {
 			stop: () => {
 				stopped = true;
-				if (recorder?.state === "recording") recorder.stop();
-				for (const track of stream.getTracks()) track.stop();
+				if (recorder?.state === "recording") {
+					recorder.stop();
+				}
+				for (const track of stream.getTracks()) {
+					track.stop();
+				}
 			},
 		};
 	});
@@ -105,10 +123,14 @@ export function startHybridRecording(callbacks: {
 
 		// --- MediaRecorder: continuously collect audio chunks ---
 		function startRecorder() {
-			if (stopped) return;
+			if (stopped) {
+				return;
+			}
 			recorder = new MediaRecorder(stream, { mimeType });
 			recorder.ondataavailable = (e) => {
-				if (e.data.size > 0) chunks.push(e.data);
+				if (e.data.size > 0) {
+					chunks.push(e.data);
+				}
 			};
 			recorder.start(500); // collect chunks every 500ms
 		}
@@ -118,7 +140,9 @@ export function startHybridRecording(callbacks: {
 		async function sendToWhisper(blob: Blob, pendingText: string) {
 			if (blob.size < 1000) {
 				callbacks.onInterim("");
-				if (pendingText) callbacks.onTranscript(pendingText);
+				if (pendingText) {
+					callbacks.onTranscript(pendingText);
+				}
 				return;
 			}
 			try {
@@ -135,7 +159,9 @@ export function startHybridRecording(callbacks: {
 				callbacks.onInterim("");
 				if (!res.ok) {
 					// Whisper failed — fall back to Web Speech text
-					if (pendingText) callbacks.onTranscript(pendingText);
+					if (pendingText) {
+						callbacks.onTranscript(pendingText);
+					}
 					return;
 				}
 				const data = (await res.json()) as { text?: string };
@@ -144,7 +170,9 @@ export function startHybridRecording(callbacks: {
 			} catch {
 				// network error — fall back to Web Speech text
 				callbacks.onInterim("");
-				if (pendingText) callbacks.onTranscript(pendingText);
+				if (pendingText) {
+					callbacks.onTranscript(pendingText);
+				}
 			}
 		}
 
@@ -155,7 +183,9 @@ export function startHybridRecording(callbacks: {
 			const current = recorder;
 			if (!current || current.state !== "recording") {
 				callbacks.onInterim("");
-				if (pendingText) callbacks.onTranscript(pendingText);
+				if (pendingText) {
+					callbacks.onTranscript(pendingText);
+				}
 				return;
 			}
 			current.onstop = () => {
@@ -196,7 +226,9 @@ export function startHybridRecording(callbacks: {
 			callbacks.onError(
 				"Web Speech API not supported — cannot use hybrid mode"
 			);
-			for (const track of stream.getTracks()) track.stop();
+			for (const track of stream.getTracks()) {
+				track.stop();
+			}
 			return { stop: () => undefined };
 		}
 
@@ -204,7 +236,9 @@ export function startHybridRecording(callbacks: {
 		let rec: SpeechRec | null = null;
 
 		function startRecognition() {
-			if (stopped) return;
+			if (stopped) {
+				return;
+			}
 			rec = new SpeechRecognitionCtor();
 			rec.continuous = true;
 			rec.interimResults = true;
@@ -214,27 +248,37 @@ export function startHybridRecording(callbacks: {
 				let interim = "";
 				for (let i = event.resultIndex; i < event.results.length; i++) {
 					const result = event.results[i];
-					if (!result) continue;
+					if (!result) {
+						continue;
+					}
 					if (result.isFinal) {
 						const finalText = result[0]?.transcript?.trim() ?? "";
 						// Keep Web Speech text visible as pending while Whisper processes
-						if (finalText) callbacks.onInterim(finalText);
+						if (finalText) {
+							callbacks.onInterim(finalText);
+						}
 						flushToWhisper(finalText);
 					} else {
 						interim += result[0]?.transcript ?? "";
 					}
 				}
-				if (interim) callbacks.onInterim(interim);
+				if (interim) {
+					callbacks.onInterim(interim);
+				}
 			};
 
 			rec.onerror = (event) => {
-				if (event.error === "no-speech") return;
+				if (event.error === "no-speech") {
+					return;
+				}
 				callbacks.onError(`Speech error: ${event.error}`);
 				stoppingIntentionally = true;
 			};
 
 			rec.onend = () => {
-				if (!stoppingIntentionally && !stopped) startRecognition();
+				if (!(stoppingIntentionally || stopped)) {
+					startRecognition();
+				}
 			};
 
 			rec.start();
@@ -249,7 +293,9 @@ export function startHybridRecording(callbacks: {
 				stoppingIntentionally = true;
 				rec?.stop();
 				recorder?.stop();
-				for (const track of stream.getTracks()) track.stop();
+				for (const track of stream.getTracks()) {
+					track.stop();
+				}
 			},
 		};
 	});

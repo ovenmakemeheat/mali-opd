@@ -63,8 +63,12 @@ interface KB {
 }
 
 function priorityColor(p: "high" | "medium" | "low") {
-	if (p === "high") return "text-destructive";
-	if (p === "medium") return "text-yellow-500";
+	if (p === "high") {
+		return "text-destructive";
+	}
+	if (p === "medium") {
+		return "text-yellow-500";
+	}
 	return "text-muted-foreground";
 }
 
@@ -92,14 +96,16 @@ export function KnowledgeBaseTab() {
 	const [kb, setKb] = useState<KB | null>(null);
 
 	useEffect(() => {
-		if (!sessionId) return;
-		const load = () => {
-			getKnowledgeBase(sessionId)
-				.then((data) => setKb(data as KB))
-				.catch(() => {});
-		};
-		load();
-	}, [sessionId, isProcessing]); // refresh after each AI processing cycle
+		if (!sessionId) {
+			return;
+		}
+		getKnowledgeBase(sessionId)
+			.then((data) => setKb(data as KB))
+			.catch(() => {
+				// backend unreachable — keep previous KB state
+			});
+		// isProcessing dependency refreshes KB after each AI processing cycle
+	}, [sessionId, isProcessing]);
 
 	if (!kb) {
 		return (
@@ -249,7 +255,7 @@ export function KnowledgeBaseTab() {
 													{e.text}
 												</span>
 												<span
-													className={`text-xs font-medium capitalize ${priorityColor(e.priority)}`}
+													className={`font-medium text-xs capitalize ${priorityColor(e.priority)}`}
 												>
 													{e.priority}
 												</span>

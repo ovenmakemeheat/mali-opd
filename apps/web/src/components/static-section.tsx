@@ -80,13 +80,19 @@ export function StaticSection() {
 	const setField =
 		(key: keyof EditableFields) => (e: React.ChangeEvent<HTMLInputElement>) => {
 			const val = e.target.value;
-			if (numericKeys.has(key) && val !== "" && Number(val) < 0) return;
+			if (numericKeys.has(key) && val !== "" && Number(val) < 0) {
+				return;
+			}
 			setForm((prev) => ({ ...prev, [key]: val }));
 		};
 
 	const genderLabel = (v: string) => {
-		if (v === "male") return t.genderMale;
-		if (v === "female") return t.genderFemale;
+		if (v === "male") {
+			return t.genderMale;
+		}
+		if (v === "female") {
+			return t.genderFemale;
+		}
 		return t.genderOther;
 	};
 
@@ -107,9 +113,13 @@ export function StaticSection() {
 
 	const displayValue = (key: keyof EditableFields) => {
 		const val = form[key];
-		if (!val) return "—";
+		if (!val) {
+			return "—";
+		}
 		const field = fields.find((f) => f.key === key);
-		if (key === "gender") return genderLabel(val);
+		if (key === "gender") {
+			return genderLabel(val);
+		}
 		return field?.unit ? `${val} ${field.unit}` : val;
 	};
 

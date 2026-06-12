@@ -13,7 +13,7 @@ interface SettingsStore {
 
 export const useSettingsStore = create<SettingsStore>()(
 	persist(
-		(set, get) => ({
+		(set) => ({
 			llmLanguage: "th",
 			uiLanguage: "th",
 			t: getStrings("th"),
