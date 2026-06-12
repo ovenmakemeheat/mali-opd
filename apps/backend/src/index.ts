@@ -3,6 +3,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { env } from "@mali-opd/env/backend";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { logger } from "hono/logger";
 import { audioRouter } from "./routes/audio";
 import { healthRouter } from "./routes/health";
 import { patientsRouter } from "./routes/patients";
@@ -16,6 +17,7 @@ api.get("/", (c) => c.text("Mali OPD API Base"));
 
 const corsOrigins = env.CORS_ORIGIN.split(",").map((o) => o.trim());
 
+app.use("*", logger());
 app.use(
 	"*",
 	cors({

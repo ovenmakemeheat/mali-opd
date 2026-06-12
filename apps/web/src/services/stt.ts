@@ -1,6 +1,5 @@
 import { blobToWav } from "@/lib/audio";
 import { config } from "@/lib/config";
-import { useSettingsStore } from "@/store/settings";
 
 /**
  * Whisper STT via backend.

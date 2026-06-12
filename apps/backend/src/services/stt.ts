@@ -20,6 +20,7 @@ export async function transcribeAudio(audio: File): Promise<string> {
 		},
 		body: JSON.stringify({
 			model: WHISPER_MODEL,
+			language: "th",
 			input_audio: {
 				data: base64Audio,
 				format: "wav",
