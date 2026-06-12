@@ -1,4 +1,6 @@
+import { blobToWav } from "@/lib/audio";
 import { config } from "@/lib/config";
+import { useSettingsStore } from "@/store/settings";
 
 /**
  * Whisper STT via backend.
@@ -24,8 +26,9 @@ export function startWhisperRecording(callbacks: {
 		async function sendChunk(blob: Blob) {
 			if (blob.size < 1000) return; // skip near-silent chunks
 			try {
+				const wav = await blobToWav(blob);
 				const form = new FormData();
-				form.append("audio", blob, "chunk.webm");
+				form.append("audio", wav, "chunk.wav");
 				const res = await fetch(
 					`${config.NEXT_PUBLIC_API_URL}/transcribe-audio`,
 					{
@@ -120,8 +123,9 @@ export function startHybridRecording(callbacks: {
 				return;
 			}
 			try {
+				const wav = await blobToWav(blob);
 				const form = new FormData();
-				form.append("audio", blob, "chunk.webm");
+				form.append("audio", wav, "chunk.wav");
 				const res = await fetch(
 					`${config.NEXT_PUBLIC_API_URL}/transcribe-audio`,
 					{
@@ -205,7 +209,7 @@ export function startHybridRecording(callbacks: {
 			rec = new SpeechRecognitionCtor();
 			rec.continuous = true;
 			rec.interimResults = true;
-			rec.lang = navigator.language || "en-US";
+			rec.lang = "th-TH";
 
 			rec.onresult = (event: SpeechRecognitionResultEvent) => {
 				let interim = "";

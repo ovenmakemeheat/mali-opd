@@ -282,7 +282,8 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 			const rec = new Ctor();
 			rec.continuous = true;
 			rec.interimResults = true;
-			rec.lang = navigator.language || "en-US";
+			rec.lang =
+				useSettingsStore.getState().uiLanguage === "th" ? "th-TH" : "en-US";
 
 			rec.onresult = (event) => {
 				let interim = "";
