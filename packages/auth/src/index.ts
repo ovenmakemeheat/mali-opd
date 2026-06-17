@@ -2,8 +2,10 @@ import prisma from "@mali-opd/db";
 import { env } from "@mali-opd/env/server";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { openAPI } from "better-auth/plugins";
 
 export const auth = betterAuth({
+	basePath: "/api/auth",
 	database: prismaAdapter(prisma, {
 		provider: "postgresql",
 	}),
@@ -19,5 +21,5 @@ export const auth = betterAuth({
 			httpOnly: true,
 		},
 	},
-	plugins: [],
+	plugins: [openAPI()],
 });

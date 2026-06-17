@@ -1,10 +1,12 @@
-import { swaggerUI } from "@hono/swagger-ui";
 import { OpenAPIHono } from "@hono/zod-openapi";
+import { auth } from "@mali-opd/auth";
 import { env } from "@mali-opd/env/backend";
+import { Scalar } from "@scalar/hono-api-reference";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { audioRouter } from "./routes/audio";
+import { authRouter } from "./routes/auth";
 import { healthRouter } from "./routes/health";
 import { patientsRouter } from "./routes/patients";
 import { sessionsRouter } from "./routes/sessions";
@@ -29,23 +31,101 @@ app.use(
 	})
 );
 
+// Auth handler (before OpenAPIHono routes)
+app.route("/api/auth", authRouter);
+
 // Mount routers
 api.route("/health", healthRouter);
 api.route("/patients", patientsRouter);
 api.route("/sessions", sessionsRouter);
 api.route("/transcribe-audio", audioRouter);
 
-// OpenAPI Spec and Swagger UI
-api.doc("/openapi.json", {
-	openapi: "3.0.0",
-	info: {
-		title: "Mali OPD API",
-		version: "0.1.0",
-		description: "Mali OPD Backend API",
+// OpenAPI Spec — merge Hono routes + Better Auth schema
+const TAG_DEFINITIONS = [
+	{
+		name: "Auth",
+		description:
+			"Authentication — sign up, sign in, sign out, session management",
 	},
+	{
+		name: "Sessions",
+		description: "Consultation session lifecycle — create, get, end",
+	},
+	{
+		name: "AI Processing",
+		description:
+			"LLM-powered features — transcription analysis, SOAP generation, chat Q&A",
+	},
+	{
+		name: "Speech-to-Text",
+		description: "Audio transcription via Whisper",
+	},
+	{
+		name: "Patients",
+		description: "Patient records and vitals",
+	},
+	{
+		name: "Knowledge Base",
+		description: "Clinical knowledge base per session",
+	},
+	{
+		name: "System",
+		description: "Health checks and server info",
+	},
+];
+
+api.get("/openapi.json", async (c) => {
+	const honoSpec = api.getOpenAPI31Document({
+		openapi: "3.1.0",
+		info: {
+			title: "Mali OPD API",
+			version: "0.1.0",
+			description:
+				"Ambient Clinical Intelligence API for OPD consultations. Handles authentication, real-time transcription, clinical fact extraction, differential diagnosis, and SOAP note generation.",
+		},
+	});
+	const authSpec = await auth.api.generateOpenAPISchema();
+
+	// Tag all Better Auth paths under "Auth"
+	const taggedAuthPaths: Record<string, unknown> = {};
+	for (const [path, methods] of Object.entries(authSpec.paths ?? {})) {
+		const taggedMethods: Record<string, unknown> = {};
+		for (const [method, operation] of Object.entries(
+			methods as Record<string, unknown>
+		)) {
+			taggedMethods[method] = {
+				...(operation as Record<string, unknown>),
+				tags: ["Auth"],
+			};
+		}
+		taggedAuthPaths[path] = taggedMethods;
+	}
+
+	return c.json({
+		...honoSpec,
+		tags: TAG_DEFINITIONS,
+		paths: {
+			...honoSpec.paths,
+			...taggedAuthPaths,
+		},
+		components: {
+			...honoSpec.components,
+			schemas: {
+				...(honoSpec.components?.schemas ?? {}),
+				...(authSpec.components?.schemas ?? {}),
+			},
+		},
+	});
 });
 
-api.get("/docs", swaggerUI({ url: "/api/openapi.json" }));
+api.get(
+	"/docs",
+	Scalar({
+		url: "/api/openapi.json",
+		pageTitle: "Mali OPD API Reference",
+		theme: "purple",
+	})
+);
 
 app.route("/", api);
 

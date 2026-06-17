@@ -10,7 +10,9 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.0.0",
+    "@mali-opd/auth": "workspace:*",
     "@mali-opd/env": "workspace:*",
+    "better-auth": "catalog:",
     "babel-plugin-react-compiler": "^1.0.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

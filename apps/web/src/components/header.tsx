@@ -1,12 +1,31 @@
 "use client";
-import { Maximize, Minimize } from "lucide-react";
+import { LogOut, Maximize, Minimize } from "lucide-react";
 import { useEffect, useState } from "react";
 import { MOCKUP_MODE } from "@/lib/config";
+import { useAuthStore } from "@/store/auth";
+import { useSettingsStore } from "@/store/settings";
 import { ModeToggle } from "./mode-toggle";
 
 import { SettingsPanel } from "./settings-panel";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+
+function LogoutButton() {
+	const session = useAuthStore((s) => s.session);
+	const logout = useAuthStore((s) => s.logout);
+	const t = useSettingsStore((s) => s.t);
+
+	if (!session || MOCKUP_MODE) {
+		return null;
+	}
+
+	return (
+		<Button onClick={logout} size="icon" title={t.logout} variant="outline">
+			<LogOut className="h-[1.2rem] w-[1.2rem]" />
+			<span className="sr-only">{t.logout}</span>
+		</Button>
+	);
+}
 
 function FullscreenToggle() {
 	const [isFullscreen, setIsFullscreen] = useState(false);
@@ -72,6 +91,7 @@ export default function Header() {
 				<SettingsPanel />
 				<ModeToggle />
 				<FullscreenToggle />
+				<LogoutButton />
 			</div>
 		</header>
 	);

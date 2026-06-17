@@ -1,8 +1,13 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
+	AIResponseSchema,
 	ChatInputSchema,
 	ConsultationStateSchema,
+	KnowledgeBaseSchema,
 	SessionCreateSchema,
+	SoapInputSchema,
+	SoapResponseSchema,
+	TranscriptionInputSchema,
 } from "../schemas";
 import {
 	answerChat,
@@ -16,25 +21,42 @@ import { getKnowledgeBase } from "../services/knowledge-base";
 
 export const sessionsRouter = new OpenAPIHono();
 
+// ─── Create Session ──────────────────────────────────────────────────
 sessionsRouter.openapi(
 	createRoute({
+		operationId: "createSession",
 		method: "post",
 		path: "/",
+		tags: ["Sessions"],
+		summary: "Create consultation session",
+		description:
+			"Initialize a new OPD consultation session for a patient. Returns a session ID used for all subsequent operations (transcription, chat, SOAP generation).",
 		request: {
 			body: {
 				content: { "application/json": { schema: SessionCreateSchema } },
+				description: "Patient info to start the session with",
+				required: true,
 			},
 		},
 		responses: {
 			200: {
 				content: {
 					"application/json": {
-						schema: z.object({ sessionId: z.string(), status: z.string() }),
+						schema: z
+							.object({
+								sessionId: z
+									.string()
+									.openapi({ example: "session_1234567890_abc123" }),
+								status: z.string().openapi({ example: "created" }),
+							})
+							.openapi("SessionCreateResponse"),
 					},
 				},
-				description: "Session created",
+				description: "Session created successfully",
 			},
-			400: { description: "Invalid session payload" },
+			400: {
+				description: "Invalid request — missing or malformed patient data",
+			},
 		},
 	}),
 	(c) => {
@@ -44,19 +66,30 @@ sessionsRouter.openapi(
 	}
 );
 
+// ─── Get Session ─────────────────────────────────────────────────────
 sessionsRouter.openapi(
 	createRoute({
+		operationId: "getSession",
 		method: "get",
 		path: "/{sessionId}",
+		tags: ["Sessions"],
+		summary: "Get session state",
+		description:
+			"Retrieve the full consultation state including patient info, evidences, symptoms, clinical facts, differential diagnoses, transcript segments, checklist, and suggested questions.",
 		request: {
-			params: z.object({ sessionId: z.string() }),
+			params: z.object({
+				sessionId: z.string().openapi({ example: "session_1234567890_abc123" }),
+			}),
 		},
 		responses: {
 			200: {
 				content: { "application/json": { schema: ConsultationStateSchema } },
-				description: "Get session state",
+				description: "Full consultation state",
 			},
-			404: { description: "Session not found" },
+			404: {
+				description:
+					"Session not found — may have expired (sessions are in-memory)",
+			},
 		},
 	}),
 	(c) => {
@@ -69,21 +102,37 @@ sessionsRouter.openapi(
 	}
 );
 
+// ─── End Session ─────────────────────────────────────────────────────
 sessionsRouter.openapi(
 	createRoute({
+		operationId: "endSession",
 		method: "delete",
 		path: "/{sessionId}",
+		tags: ["Sessions"],
+		summary: "End consultation session",
+		description:
+			"Terminate and remove a consultation session. All associated data (evidences, symptoms, differentials) will be lost since sessions are currently in-memory.",
 		request: {
-			params: z.object({ sessionId: z.string() }),
+			params: z.object({
+				sessionId: z.string().openapi({ example: "session_1234567890_abc123" }),
+			}),
 		},
 		responses: {
 			200: {
 				content: {
-					"application/json": { schema: z.object({ status: z.string() }) },
+					"application/json": {
+						schema: z
+							.object({
+								status: z.string().openapi({ example: "ended" }),
+							})
+							.openapi("SessionEndResponse"),
+					},
 				},
-				description: "Session ended",
+				description: "Session ended successfully",
 			},
-			404: { description: "Session not found" },
+			404: {
+				description: "Session not found",
+			},
 		},
 	}),
 	(c) => {
@@ -96,31 +145,52 @@ sessionsRouter.openapi(
 	}
 );
 
+// ─── Process Transcription ───────────────────────────────────────────
 sessionsRouter.openapi(
 	createRoute({
+		operationId: "processTranscription",
 		method: "post",
 		path: "/{sessionId}/transcribe",
+		tags: ["AI Processing"],
+		summary: "Process transcript through LLM",
+		description: `Send a transcript chunk (from STT) to the LLM for clinical analysis. The LLM extracts:
+- **Evidences** — key clinical statements from the conversation
+- **Symptoms** — identified symptoms with severity and duration
+- **Clinical Facts** — structured medical data (vitals, history, etc.)
+- **Differential Diagnoses** — ranked list with supporting/missing evidence
+- **Checklist Updates** — progress on clinical questioning checklist
+- **Suggested Questions** — next questions the doctor should ask
+
+Results are merged into the session state incrementally (not replaced).`,
 		request: {
-			params: z.object({ sessionId: z.string() }),
+			params: z.object({
+				sessionId: z.string().openapi({ example: "session_1234567890_abc123" }),
+			}),
 			body: {
 				content: {
-					"application/json": {
-						schema: z.object({
-							text: z.string().min(1),
-							llmLanguage: z.enum(["th", "en"]).optional(),
-						}),
-					},
+					"application/json": { schema: TranscriptionInputSchema },
 				},
+				description:
+					"Transcript text from STT and optional language preference",
+				required: true,
 			},
 		},
 		responses: {
 			200: {
-				content: { "application/json": { schema: z.any() } },
-				description: "Transcription processed",
+				content: { "application/json": { schema: AIResponseSchema } },
+				description:
+					"LLM analysis results — merge these into the frontend state",
 			},
-			400: { description: "Invalid transcription payload" },
-			404: { description: "Session not found" },
-			500: { description: "LLM processing failed" },
+			400: {
+				description: "Invalid request — empty text or malformed body",
+			},
+			404: {
+				description: "Session not found",
+			},
+			500: {
+				description:
+					"LLM processing failed — OpenRouter may be down or rate limited",
+			},
 		},
 	}),
 	async (c) => {
@@ -139,24 +209,51 @@ sessionsRouter.openapi(
 	}
 );
 
+// ─── Chat Q&A ────────────────────────────────────────────────────────
 sessionsRouter.openapi(
 	createRoute({
+		operationId: "chatQA",
 		method: "post",
 		path: "/{sessionId}/chat",
+		tags: ["AI Processing"],
+		summary: "Ask a clinical question",
+		description:
+			"Send a free-text question about the current consultation. The LLM answers using the session context (patient info, symptoms, differentials, transcript). Useful for clinical decision support, drug interactions, guidelines, etc.",
 		request: {
-			params: z.object({ sessionId: z.string() }),
-			body: { content: { "application/json": { schema: ChatInputSchema } } },
+			params: z.object({
+				sessionId: z.string().openapi({ example: "session_1234567890_abc123" }),
+			}),
+			body: {
+				content: { "application/json": { schema: ChatInputSchema } },
+				description: "The clinical question to ask",
+				required: true,
+			},
 		},
 		responses: {
 			200: {
 				content: {
-					"application/json": { schema: z.object({ answer: z.string() }) },
+					"application/json": {
+						schema: z
+							.object({
+								answer: z.string().openapi({
+									example:
+										"Red flags for chest pain include: radiating to left arm/jaw, diaphoresis, dyspnea, syncope, and new-onset pain in patients >40 with cardiac risk factors. This patient has hypertension and diabetes — consider urgent ECG and troponin.",
+								}),
+							})
+							.openapi("ChatResponse"),
+					},
 				},
-				description: "Chat response",
+				description: "LLM-generated answer",
 			},
-			400: { description: "Invalid chat payload" },
-			404: { description: "Session not found" },
-			500: { description: "LLM processing failed" },
+			400: {
+				description: "Invalid request — empty question",
+			},
+			404: {
+				description: "Session not found",
+			},
+			500: {
+				description: "LLM processing failed",
+			},
 		},
 	}),
 	async (c) => {
@@ -175,19 +272,29 @@ sessionsRouter.openapi(
 	}
 );
 
+// ─── Knowledge Base ──────────────────────────────────────────────────
 sessionsRouter.openapi(
 	createRoute({
+		operationId: "getKnowledgeBase",
 		method: "get",
 		path: "/{sessionId}/knowledge",
+		tags: ["Knowledge Base"],
+		summary: "Get clinical knowledge base",
+		description:
+			"Retrieve relevant clinical knowledge articles based on the session's current differential diagnoses and symptoms. Articles are ranked by relevance.",
 		request: {
-			params: z.object({ sessionId: z.string() }),
+			params: z.object({
+				sessionId: z.string().openapi({ example: "session_1234567890_abc123" }),
+			}),
 		},
 		responses: {
 			200: {
-				content: { "application/json": { schema: z.any() } },
-				description: "Get knowledge base",
+				content: { "application/json": { schema: KnowledgeBaseSchema } },
+				description: "Knowledge base articles sorted by relevance",
 			},
-			404: { description: "Knowledge base not found" },
+			404: {
+				description: "Session or knowledge base not found",
+			},
 		},
 	}),
 	(c) => {
@@ -200,27 +307,39 @@ sessionsRouter.openapi(
 	}
 );
 
+// ─── Generate SOAP ───────────────────────────────────────────────────
 sessionsRouter.openapi(
 	createRoute({
+		operationId: "generateSoap",
 		method: "post",
 		path: "/{sessionId}/soap",
+		tags: ["AI Processing"],
+		summary: "Generate SOAP note",
+		description: `Generate a structured SOAP (Subjective, Objective, Assessment, Plan) clinical note from the consultation data.
+
+The LLM synthesizes all collected evidences, symptoms, clinical facts, and differential diagnoses into a professional medical note. Supports Thai and English output.`,
 		request: {
-			params: z.object({ sessionId: z.string() }),
+			params: z.object({
+				sessionId: z.string().openapi({ example: "session_1234567890_abc123" }),
+			}),
 			body: {
 				content: {
-					"application/json": {
-						schema: z.object({ llmLanguage: z.enum(["th", "en"]).optional() }),
-					},
+					"application/json": { schema: SoapInputSchema },
 				},
+				description: "Optional language preference for the SOAP output",
 			},
 		},
 		responses: {
 			200: {
-				content: { "application/json": { schema: z.any() } },
-				description: "SOAP generated",
+				content: { "application/json": { schema: SoapResponseSchema } },
+				description: "Generated SOAP note with all four sections",
 			},
-			404: { description: "Session not found" },
-			500: { description: "SOAP generation failed" },
+			404: {
+				description: "Session not found",
+			},
+			500: {
+				description: "SOAP generation failed",
+			},
 		},
 	}),
 	async (c) => {

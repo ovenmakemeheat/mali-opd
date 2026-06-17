@@ -1,115 +1,291 @@
-import { z } from "zod";
+import { z } from "@hono/zod-openapi";
 
-export const EvidenceSchema = z.object({
-	id: z.string(),
-	text: z.string(),
-	timestamp: z.string().optional(),
-	source: z.enum(["transcript", "manual"]),
-});
+// ─── Shared Error Schema ─────────────────────────────────────────────
+export const ErrorSchema = z
+	.object({
+		error: z.string().openapi({ example: "Session not found" }),
+	})
+	.openapi("Error");
 
-export const SymptomSchema = z.object({
-	id: z.string().optional(),
-	name: z.string(),
-	duration: z.string().nullable(),
-	severity: z.enum(["mild", "moderate", "severe"]).nullable(),
-	notes: z.string().nullable(),
-	confidence: z.number().min(0).max(1),
-	evidenceId: z.string().optional(),
-});
+// ─── Evidence ────────────────────────────────────────────────────────
+export const EvidenceSchema = z
+	.object({
+		id: z.string().openapi({ example: "ev_001" }),
+		text: z
+			.string()
+			.openapi({ example: "Patient reports chest pain for 3 days" }),
+		timestamp: z
+			.string()
+			.optional()
+			.openapi({ example: "2024-01-15T10:30:00Z" }),
+		source: z.enum(["transcript", "manual"]).openapi({ example: "transcript" }),
+	})
+	.openapi("Evidence");
 
-export const ClinicalFactSchema = z.object({
-	key: z.string(),
-	value: z.string(),
-	source: z.enum(["conversation", "exam", "history"]),
-	confidence: z.number().min(0).max(1),
-});
+// ─── Symptom ─────────────────────────────────────────────────────────
+export const SymptomSchema = z
+	.object({
+		id: z.string().optional().openapi({ example: "sym_001" }),
+		name: z.string().openapi({ example: "Chest pain" }),
+		duration: z.string().nullable().openapi({ example: "3 days" }),
+		severity: z
+			.enum(["mild", "moderate", "severe"])
+			.nullable()
+			.openapi({ example: "moderate" }),
+		notes: z
+			.string()
+			.nullable()
+			.openapi({ example: "Worse with exertion, relieved by rest" }),
+		confidence: z.number().min(0).max(1).openapi({ example: 0.85 }),
+		evidenceId: z.string().optional().openapi({ example: "ev_001" }),
+	})
+	.openapi("Symptom");
 
-export const ChecklistItemSchema = z.object({
-	id: z.string(),
-	question: z.string(),
-	category: z.string(),
-	status: z.enum(["answered", "partial", "not_asked"]),
-	answer: z.string().nullable(),
-	evidenceId: z.string().optional(),
-});
+// ─── Clinical Fact ───────────────────────────────────────────────────
+export const ClinicalFactSchema = z
+	.object({
+		key: z.string().openapi({ example: "blood_pressure" }),
+		value: z.string().openapi({ example: "140/90 mmHg" }),
+		source: z
+			.enum(["conversation", "exam", "history"])
+			.openapi({ example: "conversation" }),
+		confidence: z.number().min(0).max(1).openapi({ example: 0.9 }),
+	})
+	.openapi("ClinicalFact");
 
-export const DifferentialDiagnosisSchema = z.object({
-	id: z.string(),
-	diagnosis: z.string(),
-	confidence: z.number().min(0).max(1),
-	supportingEvidence: z.array(
-		z.object({
-			text: z.string(),
-			evidenceId: z.string().optional(),
-		})
-	),
-	missingEvidence: z.array(
-		z.object({
-			text: z.string(),
-			priority: z.enum(["high", "medium", "low"]),
-			mappedQuestion: z.string().optional(),
-		})
-	),
-});
+// ─── Checklist Item ──────────────────────────────────────────────────
+export const ChecklistItemSchema = z
+	.object({
+		id: z.string().openapi({ example: "chk_001" }),
+		question: z
+			.string()
+			.openapi({ example: "Does the pain radiate to the left arm?" }),
+		category: z.string().openapi({ example: "cardiac" }),
+		status: z
+			.enum(["answered", "partial", "not_asked"])
+			.openapi({ example: "not_asked" }),
+		answer: z.string().nullable().openapi({ example: null }),
+		evidenceId: z.string().optional().openapi({ example: "ev_001" }),
+	})
+	.openapi("ChecklistItem");
 
-export const VitalsSchema = z.object({
-	weight: z.string().optional(),
-	height: z.string().optional(),
-	bmi: z.string().optional(),
-	pulse: z.string().optional(),
-	sysBP: z.string().optional(),
-	diasBP: z.string().optional(),
-	spo2: z.string().optional(),
-	temp: z.string().optional(),
-});
+// ─── Differential Diagnosis ──────────────────────────────────────────
+export const DifferentialDiagnosisSchema = z
+	.object({
+		id: z.string().openapi({ example: "dx_001" }),
+		diagnosis: z.string().openapi({ example: "Unstable Angina" }),
+		confidence: z.number().min(0).max(1).openapi({ example: 0.7 }),
+		supportingEvidence: z
+			.array(
+				z.object({
+					text: z
+						.string()
+						.openapi({ example: "Chest pain worsened by exertion" }),
+					evidenceId: z.string().optional().openapi({ example: "ev_001" }),
+				})
+			)
+			.openapi({
+				example: [
+					{ text: "Chest pain worsened by exertion", evidenceId: "ev_001" },
+				],
+			}),
+		missingEvidence: z
+			.array(
+				z.object({
+					text: z.string().openapi({ example: "ECG results" }),
+					priority: z
+						.enum(["high", "medium", "low"])
+						.openapi({ example: "high" }),
+					mappedQuestion: z
+						.string()
+						.optional()
+						.openapi({ example: "Has an ECG been performed?" }),
+				})
+			)
+			.openapi({
+				example: [
+					{
+						text: "ECG results",
+						priority: "high",
+						mappedQuestion: "Has an ECG been performed?",
+					},
+				],
+			}),
+	})
+	.openapi("DifferentialDiagnosis");
 
-export const PatientInfoSchema = z.object({
-	id: z.string(),
-	name: z.string(),
-	age: z.number().nullable(),
-	gender: z.enum(["male", "female", "other"]).nullable(),
-	history: z.array(z.string()),
-	vitals: VitalsSchema.optional(),
-});
+// ─── Vitals ──────────────────────────────────────────────────────────
+export const VitalsSchema = z
+	.object({
+		weight: z.string().optional().openapi({ example: "72" }),
+		height: z.string().optional().openapi({ example: "175" }),
+		bmi: z.string().optional().openapi({ example: "23.5" }),
+		pulse: z.string().optional().openapi({ example: "78" }),
+		sysBP: z.string().optional().openapi({ example: "130" }),
+		diasBP: z.string().optional().openapi({ example: "85" }),
+		spo2: z.string().optional().openapi({ example: "98" }),
+		temp: z.string().optional().openapi({ example: "36.8" }),
+	})
+	.openapi("Vitals");
 
-export const TranscriptSegmentSchema = z.object({
-	id: z.string().optional(),
-	text: z.string(),
-	evidenceId: z.string().optional(),
-	timestamp: z.string().optional(),
-});
+// ─── Patient Info ────────────────────────────────────────────────────
+export const PatientInfoSchema = z
+	.object({
+		id: z.string().openapi({ example: "patient_001" }),
+		name: z.string().openapi({ example: "John Smith" }),
+		age: z.number().nullable().openapi({ example: 45 }),
+		gender: z
+			.enum(["male", "female", "other"])
+			.nullable()
+			.openapi({ example: "male" }),
+		history: z
+			.array(z.string())
+			.openapi({ example: ["Hypertension", "Type 2 Diabetes"] }),
+		vitals: VitalsSchema.optional(),
+	})
+	.openapi("PatientInfo");
 
-export const ConsultationStateSchema = z.object({
-	sessionId: z.string(),
-	patient: PatientInfoSchema.nullable(),
-	evidences: z.array(EvidenceSchema),
-	symptoms: z.array(SymptomSchema),
-	clinicalFacts: z.array(ClinicalFactSchema),
-	checklist: z.array(ChecklistItemSchema),
-	differentials: z.array(DifferentialDiagnosisSchema),
-	transcriptSegments: z.array(TranscriptSegmentSchema),
-	suggestedQuestions: z.array(z.string()),
-	createdAt: z.string(),
-	updatedAt: z.string(),
-});
+// ─── Transcript Segment ──────────────────────────────────────────────
+export const TranscriptSegmentSchema = z
+	.object({
+		id: z.string().optional().openapi({ example: "seg_001" }),
+		text: z.string().openapi({ example: "Doctor: What brings you in today?" }),
+		evidenceId: z.string().optional().openapi({ example: "ev_001" }),
+		timestamp: z
+			.string()
+			.optional()
+			.openapi({ example: "2024-01-15T10:30:00Z" }),
+	})
+	.openapi("TranscriptSegment");
 
-export const SessionCreateSchema = z.object({
-	patientId: z.string(),
-	patientName: z.string(),
-	age: z.number().optional(),
-	gender: z.enum(["male", "female", "other"]).optional(),
-});
+// ─── Consultation State ──────────────────────────────────────────────
+export const ConsultationStateSchema = z
+	.object({
+		sessionId: z.string().openapi({ example: "session_1234567890_abc123" }),
+		patient: PatientInfoSchema.nullable(),
+		evidences: z.array(EvidenceSchema),
+		symptoms: z.array(SymptomSchema),
+		clinicalFacts: z.array(ClinicalFactSchema),
+		checklist: z.array(ChecklistItemSchema),
+		differentials: z.array(DifferentialDiagnosisSchema),
+		transcriptSegments: z.array(TranscriptSegmentSchema),
+		suggestedQuestions: z.array(z.string()).openapi({
+			example: [
+				"When did the chest pain start?",
+				"Does the pain radiate anywhere?",
+			],
+		}),
+		createdAt: z.string().openapi({ example: "2024-01-15T10:00:00Z" }),
+		updatedAt: z.string().openapi({ example: "2024-01-15T10:35:00Z" }),
+	})
+	.openapi("ConsultationState");
 
-export const TranscriptionInputSchema = z.object({
-	sessionId: z.string(),
-	text: z.string().min(1),
-	llmLanguage: z.enum(["th", "en"]).optional(),
-});
+// ─── Request Schemas ─────────────────────────────────────────────────
+export const SessionCreateSchema = z
+	.object({
+		patientId: z.string().openapi({ example: "patient_001" }),
+		patientName: z.string().openapi({ example: "John Smith" }),
+		age: z.number().optional().openapi({ example: 45 }),
+		gender: z
+			.enum(["male", "female", "other"])
+			.optional()
+			.openapi({ example: "male" }),
+	})
+	.openapi("SessionCreate");
 
-export const ChatInputSchema = z.object({
-	question: z.string().min(1),
-});
+export const TranscriptionInputSchema = z
+	.object({
+		text: z.string().min(1).openapi({
+			example: "ผู้ป่วยมีอาการเจ็บหน้าอก 3 วัน เจ็บมากขึ้นเวลาออกกำลังกาย",
+		}),
+		llmLanguage: z.enum(["th", "en"]).optional().openapi({
+			example: "th",
+			description: "Language for LLM response (defaults to Thai)",
+		}),
+	})
+	.openapi("TranscriptionInput");
 
+export const ChatInputSchema = z
+	.object({
+		question: z.string().min(1).openapi({
+			example: "What are the red flags for this patient's chest pain?",
+		}),
+	})
+	.openapi("ChatInput");
+
+export const SoapInputSchema = z
+	.object({
+		llmLanguage: z.enum(["th", "en"]).optional().openapi({
+			example: "th",
+			description: "Language for SOAP output (defaults to Thai)",
+		}),
+	})
+	.openapi("SoapInput");
+
+// ─── Response Schemas ────────────────────────────────────────────────
+export const AIResponseSchema = z
+	.object({
+		evidences: z.array(EvidenceSchema).optional(),
+		extractedSymptoms: z.array(SymptomSchema),
+		clinicalFacts: z.array(ClinicalFactSchema),
+		suggestedQuestions: z.array(z.string()).openapi({
+			example: [
+				"Does the pain radiate to the left arm or jaw?",
+				"Any shortness of breath?",
+			],
+		}),
+		differentials: z.array(DifferentialDiagnosisSchema),
+		checklistUpdates: z.array(ChecklistItemSchema),
+	})
+	.openapi("AIResponse");
+
+export const SoapResponseSchema = z
+	.object({
+		subjective: z.string().openapi({
+			example:
+				"45-year-old male presents with chest pain for 3 days, worsening with exertion, relieved by rest. History of hypertension and type 2 diabetes.",
+		}),
+		objective: z.string().openapi({
+			example:
+				"BP 140/90 mmHg, HR 78 bpm, SpO2 98%. Chest auscultation: normal heart sounds, no murmurs.",
+		}),
+		assessment: z.string().openapi({
+			example:
+				"1. Unstable angina (most likely)\n2. GERD\n3. Musculoskeletal pain",
+		}),
+		plan: z.string().openapi({
+			example:
+				"1. ECG and troponin stat\n2. Aspirin 300mg loading dose\n3. Cardiology referral\n4. Continue antihypertensives",
+		}),
+	})
+	.openapi("SoapResponse");
+
+export const KnowledgeBaseSchema = z
+	.object({
+		articles: z
+			.array(
+				z.object({
+					title: z.string().openapi({ example: "Acute Coronary Syndrome" }),
+					content: z.string().openapi({
+						example:
+							"ACS encompasses a spectrum of conditions including unstable angina, NSTEMI, and STEMI...",
+					}),
+					relevance: z.number().min(0).max(1).openapi({ example: 0.92 }),
+				})
+			)
+			.openapi({
+				example: [
+					{
+						title: "Acute Coronary Syndrome",
+						content: "ACS encompasses a spectrum of conditions...",
+						relevance: 0.92,
+					},
+				],
+			}),
+	})
+	.openapi("KnowledgeBase");
+
+// ─── Type Exports ────────────────────────────────────────────────────
 export interface AIResponse {
 	checklistUpdates: ChecklistItem[];
 	clinicalFacts: ClinicalFact[];
@@ -126,4 +302,6 @@ export type Evidence = z.infer<typeof EvidenceSchema>;
 export type PatientInfo = z.infer<typeof PatientInfoSchema>;
 export type SessionCreate = z.infer<typeof SessionCreateSchema>;
 export type Symptom = z.infer<typeof SymptomSchema>;
-export type TranscriptionInput = z.infer<typeof TranscriptionInputSchema>;
+export type TranscriptionInput = z.infer<typeof TranscriptionInputSchema> & {
+	sessionId: string;
+};
