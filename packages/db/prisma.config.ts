@@ -3,7 +3,7 @@ import dotenv from "dotenv";
 import { defineConfig, env } from "prisma/config";
 
 dotenv.config({
-	path: "../../.env",
+	path: "../../apps/backend/.env",
 });
 
 export default defineConfig({
@@ -12,6 +12,6 @@ export default defineConfig({
 		path: path.join("prisma", "migrations"),
 	},
 	datasource: {
-		url: env("DATABASE_URL"),
+		url: env("DIRECT_URL") || env("DATABASE_URL"),
 	},
 });

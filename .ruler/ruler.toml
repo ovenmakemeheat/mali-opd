@@ -2,7 +2,7 @@
 # See https://okigu.com/ruler for documentation.
 
 # Default agents to run when --agents is not specified
-default_agents = ["antigravity", "agentsmd", "cline", "copilot", "opencode"]
+default_agents = ["antigravity", "opencode", "claude", "codex"]
 
 # --- Global .gitignore Configuration ---
 [gitignore]
