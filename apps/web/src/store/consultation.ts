@@ -37,6 +37,7 @@ interface ConsultationStore {
 	interimText: string;
 	isProcessing: boolean;
 	isRecording: boolean;
+	loadSession: (sessionId: string, patient: PatientInfo) => Promise<void>;
 	patient: PatientInfo | null;
 	phase: ConsultationPhase;
 	processingStage: string | null;
@@ -126,6 +127,15 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 		} catch (error) {
 			set({ error: (error as Error).message, isProcessing: false });
 		}
+	},
+
+	loadSession: (sessionId, patient) => {
+		set({
+			sessionId,
+			patient,
+			phase: "consultation",
+		});
+		return Promise.resolve();
 	},
 
 	processTranscription: async (text) => {
@@ -374,7 +384,7 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 		if (sessionId) {
 			await endConsultationSession(sessionId);
 		}
-		set({ phase: "summary" });
+		set(initialState);
 	},
 
 	reset: () => set(initialState),

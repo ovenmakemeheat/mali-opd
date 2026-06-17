@@ -2,13 +2,6 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth";
@@ -67,20 +60,40 @@ export default function LoginPage() {
 	};
 
 	return (
-		<div className="flex h-full items-center justify-center bg-background">
-			<Card className="w-80">
-				<CardHeader>
-					<CardTitle>{isRegister ? t.register : t.login}</CardTitle>
-					<CardDescription>
-						{isRegister ? t.register : t.login} — MALI OPD
-					</CardDescription>
-				</CardHeader>
-				<CardContent>
+		<div className="absolute inset-0 flex items-center justify-center bg-background">
+			<div className="flex flex-col items-center gap-8">
+				{/* Branding */}
+				<div className="flex flex-col items-center gap-1">
+					<h1
+						className="font-extrabold text-4xl text-primary tracking-tight"
+						style={{ fontFamily: "var(--font-syne)" }}
+					>
+						MALI
+					</h1>
+					<p className="text-muted-foreground text-sm">
+						Ambient Clinical Intelligence
+					</p>
+				</div>
+
+				{/* Auth Card */}
+				<div className="w-80 rounded-xl border border-border bg-card p-6 shadow-sm">
+					<div className="mb-5 flex flex-col gap-1">
+						<h2 className="font-semibold text-lg">
+							{isRegister ? t.register : t.login}
+						</h2>
+						<p className="text-muted-foreground text-xs">
+							{isRegister
+								? "Create an account to get started"
+								: "Sign in to continue to MALI OPD"}
+						</p>
+					</div>
+
 					<form className="flex flex-col gap-3" onSubmit={handleSubmit}>
 						{isRegister && (
 							<div className="flex flex-col gap-1.5">
 								<Label htmlFor="auth-name">{t.fullName}</Label>
 								<Input
+									autoComplete="name"
 									id="auth-name"
 									onChange={(e) => setName(e.target.value)}
 									placeholder={t.fullName}
@@ -92,9 +105,10 @@ export default function LoginPage() {
 						<div className="flex flex-col gap-1.5">
 							<Label htmlFor="auth-email">{t.email}</Label>
 							<Input
+								autoComplete="email"
 								id="auth-email"
 								onChange={(e) => setEmail(e.target.value)}
-								placeholder={t.email}
+								placeholder="doctor@hospital.com"
 								required
 								type="email"
 								value={email}
@@ -103,10 +117,11 @@ export default function LoginPage() {
 						<div className="flex flex-col gap-1.5">
 							<Label htmlFor="auth-password">{t.password}</Label>
 							<Input
+								autoComplete={isRegister ? "new-password" : "current-password"}
 								id="auth-password"
 								minLength={8}
 								onChange={(e) => setPassword(e.target.value)}
-								placeholder={t.password}
+								placeholder="••••••••"
 								required
 								type="password"
 								value={password}
@@ -116,18 +131,25 @@ export default function LoginPage() {
 							<div className="flex flex-col gap-1.5">
 								<Label htmlFor="auth-confirm">{t.confirmPassword}</Label>
 								<Input
+									autoComplete="new-password"
 									id="auth-confirm"
 									minLength={8}
 									onChange={(e) => setConfirmPassword(e.target.value)}
-									placeholder={t.confirmPassword}
+									placeholder="••••••••"
 									required
 									type="password"
 									value={confirmPassword}
 								/>
 							</div>
 						)}
-						{error && <p className="text-destructive text-sm">{error}</p>}
-						<Button disabled={loading} type="submit">
+
+						{error && (
+							<div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-destructive text-sm">
+								{error}
+							</div>
+						)}
+
+						<Button className="mt-1" disabled={loading} type="submit">
 							{loading
 								? isRegister
 									? t.registering
@@ -136,19 +158,26 @@ export default function LoginPage() {
 									? t.registerBtn
 									: t.loginBtn}
 						</Button>
-						<button
-							className="text-muted-foreground text-sm hover:underline"
-							onClick={() => {
-								setIsRegister(!isRegister);
-								setError("");
-							}}
-							type="button"
-						>
-							{isRegister ? t.hasAccount : t.noAccount}
-						</button>
 					</form>
-				</CardContent>
-			</Card>
+
+					<div className="mt-4 flex items-center gap-2">
+						<div className="h-px flex-1 bg-border" />
+						<span className="text-muted-foreground text-xs">or</span>
+						<div className="h-px flex-1 bg-border" />
+					</div>
+
+					<button
+						className="mt-4 w-full text-center text-muted-foreground text-sm transition-colors hover:text-foreground"
+						onClick={() => {
+							setIsRegister(!isRegister);
+							setError("");
+						}}
+						type="button"
+					>
+						{isRegister ? t.hasAccount : t.noAccount}
+					</button>
+				</div>
+			</div>
 		</div>
 	);
 }

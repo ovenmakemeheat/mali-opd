@@ -119,6 +119,20 @@ const strings = {
 		sttWebSpeech: "Web Speech API",
 		sttHybrid: "Hybrid (Realtime + Whisper)",
 		sttWhisper: "Whisper Only",
+		// Homepage
+		welcomeBack: "ยินดีต้อนรับกลับ",
+		welcomeGeneric: "ยินดีต้อนรับสู่ MALI",
+		recentPatients: "ผู้ป่วยล่าสุด",
+		noPatientsYet: "ยังไม่มีผู้ป่วย",
+		newConsultation: "เริ่มการตรวจใหม่",
+		addVitals: "เพิ่มสัญญาณชีพ",
+		hideVitals: "ซ่อนสัญญาณชีพ",
+		featureSTT: "ถอดเสียงแบบเรียลไทม์",
+		featureSTTDesc: "ฟังบทสนทนาและถอดเสียงแบบเรียลไทม์",
+		featureAI: "วิเคราะห์ด้วย AI",
+		featureAIDesc: "สกัดอาการ วินิจฉัยแยกโรค และข้อเท็จจริงทางคลินิก",
+		featureSOAP: "สรุป SOAP",
+		featureSOAPDesc: "สร้างบันทึก SOAP อัตโนมัติจากบทสนทนา",
 	},
 	en: {
 		// Header
@@ -239,6 +253,20 @@ const strings = {
 		sttWebSpeech: "Web Speech API",
 		sttHybrid: "Hybrid (Realtime + Whisper)",
 		sttWhisper: "Whisper Only",
+		// Homepage
+		welcomeBack: "Welcome back",
+		welcomeGeneric: "Welcome to MALI",
+		recentPatients: "Recent Patients",
+		noPatientsYet: "No patients yet",
+		newConsultation: "New Consultation",
+		addVitals: "Add vitals",
+		hideVitals: "Hide vitals",
+		featureSTT: "Real-time STT",
+		featureSTTDesc: "Listen and transcribe conversations in real-time",
+		featureAI: "AI Analysis",
+		featureAIDesc: "Extract symptoms, differentials, and clinical facts",
+		featureSOAP: "SOAP Notes",
+		featureSOAPDesc: "Auto-generate SOAP notes from conversations",
 	},
 } as const;
 
