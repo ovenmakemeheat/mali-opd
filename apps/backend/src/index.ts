@@ -11,7 +11,7 @@ import { healthRouter } from "./routes/health";
 import { patientsRouter } from "./routes/patients";
 import { sessionsRouter } from "./routes/sessions";
 
-const api = new OpenAPIHono().basePath("/api");
+const api = new OpenAPIHono().basePath("/v1");
 const app = new Hono();
 
 app.get("/", (c) => c.text("Mali OPD API is running."));
@@ -32,7 +32,7 @@ app.use(
 );
 
 // Auth handler (before OpenAPIHono routes)
-app.route("/api/auth", authRouter);
+app.route("/v1/auth", authRouter);
 
 // Mount routers
 api.route("/health", healthRouter);
@@ -98,7 +98,7 @@ api.get("/openapi.json", async (c) => {
 				tags: ["Auth"],
 			};
 		}
-		taggedAuthPaths[path] = taggedMethods;
+		taggedAuthPaths[`/v1/auth${path}`] = taggedMethods;
 	}
 
 	return c.json({
@@ -121,7 +121,7 @@ api.get("/openapi.json", async (c) => {
 api.get(
 	"/docs",
 	Scalar({
-		url: "/api/openapi.json",
+		url: "/v1/openapi.json",
 		pageTitle: "Mali OPD API Reference",
 		theme: "purple",
 	})

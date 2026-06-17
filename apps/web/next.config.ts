@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
 	async headers() {
 		return [
 			{
-				source: "/api/:path*",
+				source: "/v1/:path*",
 				headers: [
 					{ key: "Access-Control-Allow-Credentials", value: "true" },
 					{ key: "Access-Control-Allow-Origin", value: corsOrigin },

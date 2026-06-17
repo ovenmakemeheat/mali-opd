@@ -5,7 +5,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { openAPI } from "better-auth/plugins";
 
 export const auth = betterAuth({
-	basePath: "/api/auth",
+	basePath: "/v1/auth",
 	database: prismaAdapter(prisma, {
 		provider: "postgresql",
 	}),

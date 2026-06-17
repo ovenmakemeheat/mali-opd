@@ -47,7 +47,7 @@ export function createWebSocketConnection(
 	sessionId: string,
 	onMessage: (data: AIResponse) => void
 ): WebSocket {
-	const wsUrl = `${config.NEXT_PUBLIC_WS_URL}/api/ws/${sessionId}`;
+	const wsUrl = `${config.NEXT_PUBLIC_WS_URL}/v1/ws/${sessionId}`;
 	const ws = new WebSocket(wsUrl);
 
 	ws.onmessage = (event) => {
