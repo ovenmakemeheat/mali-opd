@@ -142,6 +142,24 @@ export const PatientInfoSchema = z
 			.array(z.string())
 			.openapi({ example: ["Hypertension", "Type 2 Diabetes"] }),
 		vitals: VitalsSchema.optional(),
+		lastVisit: z
+			.string()
+			.optional()
+			.openapi({ example: "2024-01-15T10:30:00Z" }),
+		status: z
+			.enum(["active", "completed", "waiting"])
+			.optional()
+			.openapi({ example: "active" }),
+		chiefComplaint: z
+			.string()
+			.optional()
+			.openapi({ example: "Chest pain for 3 days" }),
+		shortNote: z
+			.string()
+			.optional()
+			.openapi({ example: "Patient has a history of HTN. Needs ECG." }),
+		sessionDuration: z.string().optional().openapi({ example: "12m 45s" }),
+		tokensUsed: z.number().optional().openapi({ example: 1250 }),
 	})
 	.openapi("PatientInfo");
 

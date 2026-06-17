@@ -27,6 +27,12 @@ const INITIAL_PATIENTS: PatientInfo[] = [
 		age: 45,
 		gender: "male",
 		history: ["Hypertension", "Type 2 Diabetes"],
+		lastVisit: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
+		status: "active",
+		chiefComplaint: "Chest pain for 3 days, radiating to left arm",
+		shortNote: "Known HTN/DM2 case. High risk for ACS. Pending ECG results.",
+		sessionDuration: "14m 20s",
+		tokensUsed: 3450,
 		vitals: {
 			weight: "82",
 			height: "175",
@@ -44,6 +50,13 @@ const INITIAL_PATIENTS: PatientInfo[] = [
 		age: 32,
 		gender: "female",
 		history: ["Asthma"],
+		lastVisit: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
+		status: "completed",
+		chiefComplaint: "Shortness of breath, wheezing",
+		shortNote:
+			"Asthma exacerbation likely triggered by viral URI. Prescribed inhaler step-up.",
+		sessionDuration: "08m 15s",
+		tokensUsed: 1820,
 		vitals: {
 			weight: "58",
 			height: "163",
@@ -61,6 +74,13 @@ const INITIAL_PATIENTS: PatientInfo[] = [
 		age: 58,
 		gender: "male",
 		history: ["Coronary Artery Disease", "Hyperlipidemia"],
+		lastVisit: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
+		status: "waiting",
+		chiefComplaint: "Follow-up for hypertension, needs refill",
+		shortNote:
+			"Routine 3-month follow up. BP is stable at home. Check lipids today.",
+		sessionDuration: "00m 00s",
+		tokensUsed: 0,
 		vitals: {
 			weight: "75",
 			height: "170",

@@ -76,6 +76,12 @@ export const PatientInfoSchema = z.object({
 	gender: z.enum(["male", "female", "other"]).nullable(),
 	history: z.array(z.string()),
 	vitals: VitalsSchema.optional(),
+	lastVisit: z.string().optional(),
+	status: z.enum(["active", "completed", "waiting"]).optional(),
+	chiefComplaint: z.string().optional(),
+	shortNote: z.string().optional(),
+	sessionDuration: z.string().optional(),
+	tokensUsed: z.number().optional(),
 });
 
 export const TranscriptSegmentSchema = z.object({

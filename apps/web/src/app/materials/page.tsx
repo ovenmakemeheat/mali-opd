@@ -29,7 +29,7 @@ function Section({
 
 export default function MaterialDemo() {
 	return (
-		<div className="space-y-10 bg-background px-10 py-10">
+		<div className="h-full overflow-y-auto space-y-10 bg-background px-10 py-10">
 			<div>
 				<h1 className="font-bold text-2xl text-foreground tracking-tight">
 					Materials
