@@ -119,6 +119,15 @@ const strings = {
 		sttWebSpeech: "Web Speech API",
 		sttHybrid: "Hybrid (Realtime + Whisper)",
 		sttWhisper: "Whisper Only",
+		// Session panel
+		sessions: "เซสชัน",
+		noSessions: "ยังไม่มีเซสชัน",
+		newSession: "ใหม่",
+		showDetail: "ดูรายละเอียด",
+		rename: "เปลี่ยนชื่อ",
+		sessionName: "ชื่อเซสชัน",
+		create: "สร้าง",
+		cancel: "ยกเลิก",
 		// Homepage
 		welcomeBack: "ยินดีต้อนรับกลับ",
 		welcomeGeneric: "ยินดีต้อนรับสู่ MALI",
@@ -253,6 +262,15 @@ const strings = {
 		sttWebSpeech: "Web Speech API",
 		sttHybrid: "Hybrid (Realtime + Whisper)",
 		sttWhisper: "Whisper Only",
+		// Session panel
+		sessions: "Sessions",
+		noSessions: "No sessions yet",
+		newSession: "New",
+		showDetail: "Show detail",
+		rename: "Rename",
+		sessionName: "Session name",
+		create: "Create",
+		cancel: "Cancel",
 		// Homepage
 		welcomeBack: "Welcome back",
 		welcomeGeneric: "Welcome to MALI",

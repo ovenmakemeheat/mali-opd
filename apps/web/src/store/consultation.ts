@@ -43,6 +43,7 @@ interface ConsultationStore {
 	processingStage: string | null;
 	processTranscription: (text: string) => Promise<void>;
 	reset: () => void;
+	restoreSession: (sessionId: string) => Promise<boolean>;
 	sessionId: string | null;
 	setPatient: (patient: PatientInfo) => void;
 	setPhase: (phase: ConsultationPhase) => void;
@@ -136,6 +137,31 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 			phase: "consultation",
 		});
 		return Promise.resolve();
+	},
+
+	restoreSession: async (sessionId) => {
+		try {
+			const { getSession: fetchSession } = await import(
+				"@/services/consultation"
+			);
+			const state = await fetchSession(sessionId);
+			set({
+				sessionId: state.sessionId,
+				patient: state.patient,
+				evidences: state.evidences,
+				symptoms: state.symptoms,
+				clinicalFacts: state.clinicalFacts,
+				checklist: state.checklist,
+				differentials: state.differentials,
+				transcriptSegments: state.transcriptSegments,
+				suggestedQuestions: state.suggestedQuestions,
+				phase: "consultation",
+				error: null,
+			});
+			return true;
+		} catch {
+			return false;
+		}
 	},
 
 	processTranscription: async (text) => {

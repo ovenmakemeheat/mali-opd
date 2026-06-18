@@ -1,7 +1,7 @@
 "use client";
 
 import { Pencil, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useConsultationStore } from "@/store/consultation";
@@ -42,6 +42,25 @@ export function StaticSection() {
 		spo2: v?.spo2 ?? "",
 		temp: v?.temp ?? "",
 	});
+
+	// Re-sync form when patient changes (e.g. session switch)
+	useEffect(() => {
+		const vt = patient?.vitals;
+		setForm({
+			name: patient?.name ?? "",
+			age: patient?.age != null ? String(patient.age) : "",
+			gender: patient?.gender ?? "",
+			weight: vt?.weight ?? "",
+			height: vt?.height ?? "",
+			bmi: vt?.bmi ?? "",
+			pulse: vt?.pulse ?? "",
+			sysBP: vt?.sysBP ?? "",
+			diasBP: vt?.diasBP ?? "",
+			spo2: vt?.spo2 ?? "",
+			temp: vt?.temp ?? "",
+		});
+		setEditing(false);
+	}, [patient]);
 
 	const handleSave = () => {
 		if (patient) {

@@ -24,6 +24,7 @@ export default function ConsultationPage() {
 	const sessionId = useConsultationStore((s) => s.sessionId);
 	const phase = useConsultationStore((s) => s.phase);
 	const loadSession = useConsultationStore((s) => s.loadSession);
+	const restoreSession = useConsultationStore((s) => s.restoreSession);
 	const updateFromAI = useConsultationStore((s) => s.updateFromAI);
 	const addTranscriptSegment = useConsultationStore(
 		(s) => s.addTranscriptSegment
@@ -65,8 +66,13 @@ export default function ConsultationPage() {
 			return;
 		}
 
+		// No session in store — try restoring from backend, else go home
 		if (!sessionId) {
-			router.replace("/");
+			restoreSession(urlSessionId).then((ok) => {
+				if (!ok) {
+					router.replace("/");
+				}
+			});
 		}
 	}, [
 		mounted,
@@ -74,6 +80,7 @@ export default function ConsultationPage() {
 		sessionId,
 		router,
 		loadSession,
+		restoreSession,
 		updateFromAI,
 		addTranscriptSegment,
 	]);
