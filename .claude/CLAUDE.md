@@ -47,7 +47,7 @@ mali-opd/
 
 ### Backend (`apps/backend`)
 
-Hono app with OpenAPIHono. Routes under `/api/`:
+Hono app with OpenAPIHono. Routes under `/v1/`:
 - `GET /health` — health check
 - `GET/POST /patients` — patient CRUD
 - `POST /sessions` — create consultation session
@@ -59,7 +59,7 @@ Hono app with OpenAPIHono. Routes under `/api/`:
 
 All AI calls go through OpenRouter (not OpenAI SDK directly — uses raw `fetch`).
 
-Swagger UI available at `/api/docs`.
+Swagger UI available at `/v1/docs`.
 
 ### Frontend (`apps/web`)
 
@@ -91,7 +91,7 @@ Next.js App Router. The entire UI is a single-page consultation flow:
 
 **Frontend** (`apps/web/.env.local`):
 ```
-NEXT_PUBLIC_API_URL=http://localhost:8000/api
+NEXT_PUBLIC_API_URL=http://localhost:8000/v1
 NEXT_PUBLIC_SERVER_URL=http://localhost:3000
 NEXT_PUBLIC_WS_URL=ws://localhost:8000/api/ws
 NEXT_PUBLIC_MOCKUP_MODE=false          # "true" for offline dev (no backend needed)
@@ -116,6 +116,8 @@ See `.env.example` at the root for the full reference.
 - **Packages import path**: Use `@mali-opd/env/web` or `@mali-opd/env/backend` — not the package root.
 - **No barrel files**: Import directly from specific modules, not re-export indexes.
 - **`apps/web/src/app/backup/`**: Legacy backup pages — do not modify or use as reference.
+- **`apps/backend/api/index.js`**: Compiled bundle for Vercel deployment — never edit or lint-fix directly.
+- **Pre-commit hook**: Husky + lint-staged runs `ultracite fix` on staged files automatically.
 
 ---
 

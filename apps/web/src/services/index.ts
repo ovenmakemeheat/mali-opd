@@ -7,9 +7,13 @@ import type {
 	SessionCreate,
 	TranscriptionInput,
 } from "@/types";
-
+import type { SessionSummary } from "./consultation";
 import {
+	createPatient as apiCreatePatient,
+	deletePatient as apiDeletePatient,
+	listSessions as apiListSessions,
 	processTranscription as apiProcessTranscription,
+	updatePatient as apiUpdatePatient,
 	chatSession,
 	checkHealth,
 	createSession,
@@ -89,4 +93,57 @@ export function chatWithSession(input: {
 		);
 	}
 	return chatSession(input);
+}
+
+export function createNewPatient(data: {
+	name: string;
+	age?: number | null;
+	gender?: "male" | "female" | "other" | null;
+	history?: string[];
+	vitals?: PatientInfo["vitals"];
+}): Promise<PatientInfo> {
+	if (MOCKUP_MODE) {
+		return Promise.resolve({
+			id: `mock_${Date.now()}`,
+			name: data.name,
+			age: data.age ?? null,
+			gender: data.gender ?? null,
+			history: data.history ?? [],
+			vitals: data.vitals,
+		});
+	}
+	return apiCreatePatient(data);
+}
+
+export function updateExistingPatient(
+	patientId: string,
+	data: Partial<PatientInfo>
+): Promise<PatientInfo> {
+	if (MOCKUP_MODE) {
+		return Promise.resolve({
+			id: patientId,
+			name: "",
+			age: null,
+			gender: null,
+			history: [],
+			...data,
+		} as PatientInfo);
+	}
+	return apiUpdatePatient(patientId, data);
+}
+
+export function removePatient(patientId: string): Promise<{ status: string }> {
+	if (MOCKUP_MODE) {
+		return Promise.resolve({ status: "deleted" });
+	}
+	return apiDeletePatient(patientId);
+}
+
+export type { SessionSummary };
+
+export function getSessionList(): Promise<SessionSummary[]> {
+	if (MOCKUP_MODE) {
+		return Promise.resolve([]);
+	}
+	return apiListSessions();
 }

@@ -351,11 +351,21 @@ export default function Page() {
 					<Card>
 						<CardHeader>
 							<div className="flex items-center justify-between">
-								<CardTitle className="flex items-center gap-2">
-									<Clock className="h-4 w-4" />
-									{uiLang === "th" ? "การตรวจล่าสุด" : "Recent Sessions"}
-								</CardTitle>
-								<Badge variant="secondary">{patients.length}</Badge>
+								<div className="flex items-center gap-2">
+									<CardTitle className="flex items-center gap-2">
+										<Clock className="h-4 w-4" />
+										{uiLang === "th" ? "การตรวจล่าสุด" : "Recent Sessions"}
+									</CardTitle>
+									<Badge variant="secondary">{patients.length}</Badge>
+								</div>
+								<Button
+									className="h-6 text-xs text-muted-foreground px-2"
+									onClick={() => router.push("/patients" as Route)}
+									size="sm"
+									variant="ghost"
+								>
+									{uiLang === "th" ? "ดูทั้งหมด" : "View All"}
+								</Button>
 							</div>
 							<CardDescription>
 								Resume or review previous patients
@@ -470,18 +480,31 @@ export default function Page() {
 															</div>
 														)}
 													</div>
-													<Button
-														className="w-full sm:w-auto"
-														disabled={isProcessing}
-														onClick={() => handleSelect(p)}
-														size="sm"
-														variant={
-															p.status === "completed" ? "outline" : "default"
-														}
-													>
-														<Play className="mr-2 h-4 w-4" />
-														{p.status === "completed" ? "Review" : "Resume"}
-													</Button>
+													<div className="flex items-center gap-2">
+														<Button
+															className="w-full sm:w-auto"
+															disabled={isProcessing}
+															onClick={() =>
+																router.push(`/patients/${p.id}` as Route)
+															}
+															size="sm"
+															variant="ghost"
+														>
+															Details
+														</Button>
+														<Button
+															className="w-full sm:w-auto"
+															disabled={isProcessing}
+															onClick={() => handleSelect(p)}
+															size="sm"
+															variant={
+																p.status === "completed" ? "outline" : "default"
+															}
+														>
+															<Play className="mr-2 h-4 w-4" />
+															{p.status === "completed" ? "Review" : "Resume"}
+														</Button>
+													</div>
 												</div>
 											</div>
 										);

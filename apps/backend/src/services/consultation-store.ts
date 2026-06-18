@@ -132,17 +132,78 @@ const DEFAULT_CHECKLIST: ChecklistItem[] = [
 	},
 ];
 
+const patients = new Map<string, PatientInfo>(
+	INITIAL_PATIENTS.map((p) => [p.id, p])
+);
 const sessions = new Map<string, ConsultationState>();
 
+// ─── Patient CRUD ───────────────────────────────────────────────────
+
 export function listPatients(): PatientInfo[] {
-	return INITIAL_PATIENTS;
+	return [...patients.values()];
+}
+
+export function getPatient(id: string): PatientInfo | undefined {
+	return patients.get(id);
+}
+
+export function addPatient(input: {
+	name: string;
+	age: number | null;
+	gender: "male" | "female" | "other" | null;
+	history: string[];
+	vitals?: PatientInfo["vitals"];
+}): PatientInfo {
+	const patient: PatientInfo = {
+		id: generateId("patient"),
+		name: input.name,
+		age: input.age,
+		gender: input.gender,
+		history: input.history,
+		vitals: input.vitals,
+	};
+	patients.set(patient.id, patient);
+	return patient;
+}
+
+export function updatePatient(
+	id: string,
+	updates: Partial<Omit<PatientInfo, "id">>
+): PatientInfo | null {
+	const existing = patients.get(id);
+	if (!existing) {
+		return null;
+	}
+	const updated = { ...existing, ...updates };
+	patients.set(id, updated);
+	return updated;
+}
+
+export function deletePatient(id: string): boolean {
+	return patients.delete(id);
+}
+
+// ─── Session CRUD ───────────────────────────────────────────────────
+
+export function listSessions(): Array<{
+	sessionId: string;
+	patientName: string | null;
+	patientId: string | null;
+	createdAt: string;
+	updatedAt: string;
+}> {
+	return [...sessions.values()].map((s) => ({
+		sessionId: s.sessionId,
+		patientName: s.patient?.name ?? null,
+		patientId: s.patient?.id ?? null,
+		createdAt: s.createdAt,
+		updatedAt: s.updatedAt,
+	}));
 }
 
 export function createSession(input: SessionCreate): ConsultationState {
 	const now = new Date().toISOString();
-	const existingPatient = INITIAL_PATIENTS.find(
-		(p) => p.id === input.patientId
-	);
+	const existingPatient = patients.get(input.patientId);
 	const patient: PatientInfo = existingPatient ?? {
 		id: input.patientId,
 		name: input.patientName,

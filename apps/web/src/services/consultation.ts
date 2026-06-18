@@ -64,6 +64,43 @@ export function getPatients(): Promise<PatientInfo[]> {
 	return apiClient.get<PatientInfo[]>("/patients");
 }
 
+export function getPatientById(patientId: string): Promise<PatientInfo> {
+	return apiClient.get<PatientInfo>(`/patients/${patientId}`);
+}
+
+export function createPatient(data: {
+	name: string;
+	age?: number | null;
+	gender?: "male" | "female" | "other" | null;
+	history?: string[];
+	vitals?: PatientInfo["vitals"];
+}): Promise<PatientInfo> {
+	return apiClient.post<PatientInfo>("/patients", data);
+}
+
+export function updatePatient(
+	patientId: string,
+	data: Partial<PatientInfo>
+): Promise<PatientInfo> {
+	return apiClient.put<PatientInfo>(`/patients/${patientId}`, data);
+}
+
+export function deletePatient(patientId: string): Promise<{ status: string }> {
+	return apiClient.delete<{ status: string }>(`/patients/${patientId}`);
+}
+
+export interface SessionSummary {
+	createdAt: string;
+	patientId: string | null;
+	patientName: string | null;
+	sessionId: string;
+	updatedAt: string;
+}
+
+export function listSessions(): Promise<SessionSummary[]> {
+	return apiClient.get<SessionSummary[]>("/sessions");
+}
+
 export function chatSession(input: {
 	sessionId: string;
 	question: string;

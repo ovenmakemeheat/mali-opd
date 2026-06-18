@@ -15,11 +15,45 @@ import {
 	deleteSession,
 	generateSoap,
 	getSession,
+	listSessions,
 	processTranscription,
 } from "../services/consultation-store";
 import { getKnowledgeBase } from "../services/knowledge-base";
 
 export const sessionsRouter = new OpenAPIHono();
+
+// ─── List Sessions ──────────────────────────────────────────────────
+sessionsRouter.openapi(
+	createRoute({
+		operationId: "listSessions",
+		method: "get",
+		path: "/",
+		tags: ["Sessions"],
+		summary: "List all active sessions",
+		description: "Returns a summary of all active consultation sessions.",
+		responses: {
+			200: {
+				content: {
+					"application/json": {
+						schema: z
+							.array(
+								z.object({
+									sessionId: z.string(),
+									patientName: z.string().nullable(),
+									patientId: z.string().nullable(),
+									createdAt: z.string(),
+									updatedAt: z.string(),
+								})
+							)
+							.openapi("SessionList"),
+					},
+				},
+				description: "Array of session summaries",
+			},
+		},
+	}),
+	(c) => c.json(listSessions())
+);
 
 // ─── Create Session ──────────────────────────────────────────────────
 sessionsRouter.openapi(

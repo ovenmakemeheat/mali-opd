@@ -196,14 +196,14 @@ Base URL: `/api` (e.g., `http://localhost:8000/api`)
 
 ### Phase 3: URL-Based Routing
 
-- [ ] `/consultation/[sessionId]` — dedicated consultation page with deep-linking
-- [ ] `/consultation/[sessionId]/soap` — standalone printable SOAP view
-- [ ] `/consultation/[sessionId]/summary` — post-visit summary
-- [ ] `/patients` — patient list/management page
-- [ ] `/patients/[patientId]` — patient detail with consultation history
-- [ ] `/settings` — dedicated settings page
-- [ ] `/login` — authentication page
-- [ ] Browser back/forward navigation between sessions
+- [x] `/consultation/[sessionId]` — dedicated consultation page with deep-linking
+- [x] `/consultation/[sessionId]/soap` — standalone printable SOAP view
+- [x] `/consultation/[sessionId]/summary` — post-visit summary
+- [x] `/patients` — patient list/management page
+- [x] `/patients/[patientId]` — patient detail with consultation history
+- [x] `/settings` — dedicated settings page
+- [x] `/login` — authentication page
+- [x] Browser back/forward navigation between sessions
 
 ### Phase 4: Real-Time & Collaboration
 

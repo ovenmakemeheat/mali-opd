@@ -37,6 +37,18 @@ class ApiClient {
 		return response.json();
 	}
 
+	async put<T>(path: string, body: unknown): Promise<T> {
+		const response = await fetch(`${this.baseUrl}${path}`, {
+			method: "PUT",
+			headers: { "Content-Type": "application/json", ...this.headers },
+			body: JSON.stringify(body),
+		});
+		if (!response.ok) {
+			throw new Error(`API Error: ${response.status}`);
+		}
+		return response.json();
+	}
+
 	async delete<T>(path: string): Promise<T> {
 		const response = await fetch(`${this.baseUrl}${path}`, {
 			method: "DELETE",
