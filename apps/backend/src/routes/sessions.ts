@@ -52,7 +52,7 @@ sessionsRouter.openapi(
 			},
 		},
 	}),
-	(c) => c.json(listSessions())
+	async (c) => c.json(await listSessions())
 );
 
 // ─── Create Session ──────────────────────────────────────────────────
@@ -93,9 +93,9 @@ sessionsRouter.openapi(
 			},
 		},
 	}),
-	(c) => {
+	async (c) => {
 		const body = c.req.valid("json");
-		const session = createSession(body);
+		const session = await createSession(body);
 		return c.json({ sessionId: session.sessionId, status: "created" });
 	}
 );
@@ -126,9 +126,9 @@ sessionsRouter.openapi(
 			},
 		},
 	}),
-	(c) => {
+	async (c) => {
 		const { sessionId } = c.req.valid("param");
-		const session = getSession(sessionId);
+		const session = await getSession(sessionId);
 		if (!session) {
 			return c.json({ error: "Session not found" }, 404);
 		}
@@ -169,9 +169,9 @@ sessionsRouter.openapi(
 			},
 		},
 	}),
-	(c) => {
+	async (c) => {
 		const { sessionId } = c.req.valid("param");
-		const deleted = deleteSession(sessionId);
+		const deleted = await deleteSession(sessionId);
 		if (!deleted) {
 			return c.json({ error: "Session not found" }, 404);
 		}
@@ -331,8 +331,13 @@ sessionsRouter.openapi(
 			},
 		},
 	}),
-	(c) => {
+	async (c) => {
 		const { sessionId } = c.req.valid("param");
+		// Ensure session is loaded (which initializes KB from DB if needed)
+		const session = await getSession(sessionId);
+		if (!session) {
+			return c.json({ error: "Session not found" }, 404);
+		}
 		const kb = getKnowledgeBase(sessionId);
 		if (!kb) {
 			return c.json({ error: "Knowledge base not found" }, 404);

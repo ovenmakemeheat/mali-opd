@@ -46,7 +46,9 @@ export default function ConsultationLandingPage() {
 					window.history.replaceState(null, "", `/consultation/${id}`);
 				}
 			})
-			.catch(() => {});
+			.catch(() => {
+				// ignore — show empty state
+			});
 	}, [sessionId, tried, restoreSession]);
 
 	// Update URL when session changes (e.g. from session panel click)
