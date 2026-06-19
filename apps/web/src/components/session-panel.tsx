@@ -14,6 +14,7 @@ import type { SessionSummary } from "@/services/consultation";
 import { useConsultationStore } from "@/store/consultation";
 import { useSettingsStore } from "@/store/settings";
 import { Button } from "./ui/button";
+import { Skeleton } from "./ui/skeleton";
 
 // ─── Helpers ────────────────────────────────────────────────────────
 
@@ -342,10 +343,19 @@ export function SessionPanel() {
 
 			<div className="flex-1 overflow-y-auto overscroll-contain px-1 py-1">
 				{loading ? (
-					<div className="flex items-center justify-center py-4">
-						<span className="text-muted-foreground text-xs">
-							{t.processing}
-						</span>
+					<div className="space-y-1 px-1 py-1">
+						{["sp1", "sp2", "sp3", "sp4", "sp5"].map((k) => (
+							<div
+								className="flex items-center gap-2 rounded px-2 py-1.5"
+								key={k}
+							>
+								<Skeleton className="h-3 w-3 shrink-0 rounded-full" />
+								<div className="flex-1 space-y-1.5">
+									<Skeleton className="h-3 w-24" />
+									<Skeleton className="h-2.5 w-16" />
+								</div>
+							</div>
+						))}
 					</div>
 				) : sorted.length === 0 ? (
 					<p className="px-2 py-3 text-muted-foreground text-xs italic">

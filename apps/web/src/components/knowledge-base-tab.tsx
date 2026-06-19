@@ -13,6 +13,7 @@ import { getKnowledgeBase } from "@/services/consultation";
 import { useConsultationStore } from "@/store/consultation";
 import { Badge } from "./ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
+import { Skeleton } from "./ui/skeleton";
 
 interface KnowledgeEntry {
 	evidenceId: string;
@@ -145,10 +146,68 @@ function Collapsible({
 	);
 }
 
+function KBSkeleton() {
+	return (
+		<div className="flex flex-1 min-h-0 overflow-hidden">
+			<div className="flex flex-col items-center gap-1 border-border border-r bg-muted/30 px-1.5 py-2">
+				{["s1", "s2", "s3", "s4", "s5"].map((k) => (
+					<Skeleton className="h-8 w-8 rounded-md" key={k} />
+				))}
+			</div>
+			<div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3">
+				<Card className="flex flex-col" size="sm">
+					<CardHeader>
+						<Skeleton className="h-4 w-36" />
+					</CardHeader>
+					<CardContent className="space-y-2">
+						{["t1", "t2", "t3"].map((k) => (
+							<div className="flex gap-2" key={k}>
+								<Skeleton className="h-3 w-16 shrink-0" />
+								<Skeleton className="h-3 flex-1" />
+							</div>
+						))}
+					</CardContent>
+				</Card>
+				<Card className="flex flex-col" size="sm">
+					<CardHeader>
+						<Skeleton className="h-4 w-24" />
+					</CardHeader>
+					<CardContent className="space-y-3">
+						{["sy1", "sy2", "sy3"].map((k) => (
+							<div key={k}>
+								<Skeleton className="mb-1 h-3.5 w-28" />
+								<Skeleton className="h-1.5 w-full rounded-full" />
+							</div>
+						))}
+					</CardContent>
+				</Card>
+				<Card className="flex flex-col" size="sm">
+					<CardHeader>
+						<Skeleton className="h-4 w-32" />
+					</CardHeader>
+					<CardContent className="space-y-3">
+						{["dx1", "dx2"].map((k) => (
+							<div key={k}>
+								<Skeleton className="mb-1 h-3.5 w-40" />
+								<Skeleton className="h-1.5 w-full rounded-full" />
+								<div className="mt-1.5 flex gap-1">
+									<Skeleton className="h-5 w-20 rounded" />
+									<Skeleton className="h-5 w-24 rounded" />
+								</div>
+							</div>
+						))}
+					</CardContent>
+				</Card>
+			</div>
+		</div>
+	);
+}
+
 export function KnowledgeBaseTab() {
 	const sessionId = useConsultationStore((s) => s.sessionId);
 	const isProcessing = useConsultationStore((s) => s.isProcessing);
 	const [kb, setKb] = useState<KB | null>(null);
+	const [loading, setLoading] = useState(true);
 	const [visible, setVisible] = useState<Record<SectionKey, boolean>>({
 		transcript: true,
 		symptoms: true,
@@ -163,14 +222,21 @@ export function KnowledgeBaseTab() {
 
 	useEffect(() => {
 		if (!sessionId) {
+			setLoading(false);
 			return;
 		}
+		setLoading(true);
 		getKnowledgeBase(sessionId)
 			.then((data) => setKb(data as KB))
 			.catch(() => {
 				// backend unreachable — keep previous KB state
-			});
+			})
+			.finally(() => setLoading(false));
 	}, [sessionId, isProcessing]);
+
+	if (loading) {
+		return <KBSkeleton />;
+	}
 
 	if (!kb) {
 		return (
