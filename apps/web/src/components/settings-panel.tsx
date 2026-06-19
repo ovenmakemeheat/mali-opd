@@ -1,6 +1,6 @@
 "use client";
 
-import { Settings } from "lucide-react";
+import { Globe, Settings } from "lucide-react";
 import type { Lang } from "@/lib/i18n";
 import { useSettingsStore } from "@/store/settings";
 import { Button } from "./ui/button";
@@ -39,15 +39,16 @@ function LangToggle({
 	);
 }
 
-export function SettingsPanel() {
+/** Language dropdown for the header — globe icon */
+export function LanguagePanel() {
 	const { uiLanguage, llmLanguage, setUiLanguage, setLlmLanguage, t } =
 		useSettingsStore();
 
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger render={<Button size="icon" variant="outline" />}>
-				<Settings className="h-[1.2rem] w-[1.2rem]" />
-				<span className="sr-only">{t.settings}</span>
+				<Globe className="h-[1.2rem] w-[1.2rem]" />
+				<span className="sr-only">{t.uiLanguage}</span>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-52">
 				<DropdownMenuGroup>
@@ -63,5 +64,23 @@ export function SettingsPanel() {
 				</DropdownMenuGroup>
 			</DropdownMenuContent>
 		</DropdownMenu>
+	);
+}
+
+/** Settings button for the drawer — gear icon, opens settings tab */
+export function SettingsPanel() {
+	const setShowSettingsTab = useSettingsStore((s) => s.setShowSettingsTab);
+	const t = useSettingsStore((s) => s.t);
+
+	return (
+		<Button
+			className="size-7"
+			onClick={() => setShowSettingsTab(true)}
+			size="icon"
+			title={t.settings}
+			variant="ghost"
+		>
+			<Settings className="size-3.5" />
+		</Button>
 	);
 }

@@ -1,10 +1,56 @@
 "use client";
 
-import { AudioLines, Loader2, Mic, MicOff } from "lucide-react";
+import { AudioLines, Loader2, LogOut, Mic, MicOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SessionPanel } from "@/components/session-panel";
+import { SettingsPanel } from "@/components/settings-panel";
+import { Button } from "@/components/ui/button";
+import { MOCKUP_MODE } from "@/lib/config";
+import { useAuthStore } from "@/store/auth";
 import { useConsultationStore } from "@/store/consultation";
 import { useSettingsStore } from "@/store/settings";
+
+function DrawerToolbar() {
+	const session = useAuthStore((s) => s.session);
+	const logout = useAuthStore((s) => s.logout);
+	const t = useSettingsStore((s) => s.t);
+
+	const userName = session?.user?.name ?? "Doctor";
+
+	return (
+		<div className="flex items-center justify-between border-t px-3 py-2">
+			<div className="flex items-center gap-2">
+				<div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary">
+					<span className="font-semibold text-[10px]">
+						{userName.charAt(0).toUpperCase()}
+					</span>
+				</div>
+				<div className="min-w-0">
+					<p className="truncate text-xs font-medium leading-tight">
+						{userName}
+					</p>
+					<p className="text-[10px] text-muted-foreground leading-tight">
+						Physician
+					</p>
+				</div>
+			</div>
+			<div className="flex items-center gap-1">
+				<SettingsPanel />
+				{session && !MOCKUP_MODE && (
+					<Button
+						className="size-7"
+						onClick={logout}
+						size="icon"
+						title={t.logout}
+						variant="ghost"
+					>
+						<LogOut className="size-3.5" />
+					</Button>
+				)}
+			</div>
+		</div>
+	);
+}
 
 export function MessageDrawer() {
 	const [open, setOpen] = useState(true);
@@ -188,6 +234,9 @@ export function MessageDrawer() {
 								<option value="whisper">{t.sttWhisper}</option>
 							</select>
 						</div>
+
+						{/* Account & Settings toolbar */}
+						<DrawerToolbar />
 					</div>
 				</div>
 			</div>

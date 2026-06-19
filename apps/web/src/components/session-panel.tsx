@@ -15,6 +15,248 @@ import { useConsultationStore } from "@/store/consultation";
 import { useSettingsStore } from "@/store/settings";
 import { Button } from "./ui/button";
 
+// ─── Helpers ────────────────────────────────────────────────────────
+
+function formatDateTime(dateStr: string): string {
+	const d = new Date(dateStr);
+	return d.toLocaleDateString([], {
+		month: "short",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+	});
+}
+
+function deduplicateSessions(
+	sessions: SessionSummary[],
+	currentSessionId: string | null
+): SessionSummary[] {
+	const byPatient = new Map<string, SessionSummary>();
+	const descending = [...sessions].sort(
+		(a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+	);
+	for (const s of descending) {
+		const key = s.patientId ?? s.sessionId;
+		if (!byPatient.has(key)) {
+			byPatient.set(key, s);
+		}
+	}
+	// Always include current session
+	const current = sessions.find((s) => s.sessionId === currentSessionId);
+	if (current) {
+		byPatient.set(current.patientId ?? current.sessionId, current);
+	}
+	return [...byPatient.values()].sort(
+		(a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+	);
+}
+
+// ─── Sub-components ─────────────────────────────────────────────────
+
+function SessionDetail({
+	session,
+	onClose,
+}: {
+	session: SessionSummary;
+	onClose: () => void;
+}) {
+	const t = useSettingsStore((s) => s.t);
+
+	return (
+		<div className="flex h-full flex-col overflow-hidden">
+			<div className="flex items-center justify-between border-b px-3 py-2">
+				<span className="font-medium text-sm">{t.showDetail}</span>
+				<Button onClick={onClose} size="sm" variant="ghost">
+					&times;
+				</Button>
+			</div>
+			<div className="flex-1 overflow-y-auto px-3 py-2 text-xs">
+				<div className="space-y-2">
+					<div>
+						<span className="font-semibold text-muted-foreground">
+							{t.patientName}
+						</span>
+						<p>{session.patientName ?? "—"}</p>
+					</div>
+					<div>
+						<span className="font-semibold text-muted-foreground">
+							Session ID
+						</span>
+						<p className="break-all">{session.sessionId}</p>
+					</div>
+					<div>
+						<span className="font-semibold text-muted-foreground">Created</span>
+						<p>{formatDateTime(session.createdAt)}</p>
+					</div>
+					<div>
+						<span className="font-semibold text-muted-foreground">Updated</span>
+						<p>{formatDateTime(session.updatedAt)}</p>
+					</div>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+function NewSessionForm({
+	onSubmit,
+	onCancel,
+}: {
+	onSubmit: (name: string) => void;
+	onCancel: () => void;
+}) {
+	const t = useSettingsStore((s) => s.t);
+	const [name, setName] = useState("");
+	const inputRef = useRef<HTMLInputElement>(null);
+
+	useEffect(() => {
+		inputRef.current?.focus();
+	}, []);
+
+	const handleSubmit = () => {
+		const trimmed = name.trim();
+		if (trimmed) {
+			onSubmit(trimmed);
+		}
+	};
+
+	return (
+		<div className="border-b px-2 py-2">
+			<Input
+				className="mb-1.5 h-7 text-xs"
+				onChange={(e) => setName(e.target.value)}
+				onKeyDown={(e) => {
+					if (e.key === "Enter") handleSubmit();
+					if (e.key === "Escape") onCancel();
+				}}
+				placeholder={t.sessionName}
+				ref={inputRef}
+				value={name}
+			/>
+			<div className="flex justify-end gap-1">
+				<Button onClick={onCancel} size="sm" variant="ghost">
+					{t.cancel}
+				</Button>
+				<Button
+					disabled={!name.trim()}
+					onClick={handleSubmit}
+					size="sm"
+					variant="default"
+				>
+					{t.create}
+				</Button>
+			</div>
+		</div>
+	);
+}
+
+function SessionItem({
+	session,
+	isCurrent,
+	onSelect,
+	onShowDetail,
+	onRename,
+	currentRef,
+}: {
+	session: SessionSummary;
+	isCurrent: boolean;
+	onSelect: () => void;
+	onShowDetail: () => void;
+	onRename: (name: string) => void;
+	currentRef?: React.Ref<HTMLButtonElement>;
+}) {
+	const t = useSettingsStore((s) => s.t);
+	const [renaming, setRenaming] = useState(false);
+	const [renameValue, setRenameValue] = useState("");
+	const renameRef = useRef<HTMLInputElement>(null);
+
+	useEffect(() => {
+		if (renaming) {
+			renameRef.current?.focus();
+		}
+	}, [renaming]);
+
+	const handleRenameSubmit = () => {
+		const trimmed = renameValue.trim();
+		if (trimmed) {
+			onRename(trimmed);
+		}
+		setRenaming(false);
+	};
+
+	return (
+		<div
+			className={`group flex w-full items-center gap-1 rounded px-2 py-1.5 text-xs transition-colors ${
+				isCurrent
+					? "bg-primary/10 text-primary ring-1 ring-primary/30"
+					: "text-foreground hover:bg-muted"
+			}`}
+		>
+			<button
+				className="flex min-w-0 flex-1 items-center gap-2 text-left"
+				onClick={onSelect}
+				ref={currentRef}
+				type="button"
+			>
+				<User className="size-3 shrink-0 opacity-50" />
+				<div className="min-w-0 flex-1">
+					{renaming ? (
+						<Input
+							className="h-5 px-1 text-xs"
+							onChange={(e) => setRenameValue(e.target.value)}
+							onClick={(e) => e.stopPropagation()}
+							onKeyDown={(e) => {
+								if (e.key === "Enter") handleRenameSubmit();
+								if (e.key === "Escape") setRenaming(false);
+							}}
+							ref={renameRef}
+							value={renameValue}
+						/>
+					) : (
+						<span className="block truncate">
+							{session.patientName ?? session.sessionId.slice(0, 8)}
+						</span>
+					)}
+					<span className="flex items-center gap-1 text-muted-foreground">
+						<Clock className="size-2.5" />
+						{formatDateTime(session.createdAt)}
+					</span>
+				</div>
+			</button>
+
+			<DropdownMenu>
+				<DropdownMenuTrigger
+					render={
+						<button
+							className="shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:bg-muted group-hover:opacity-100"
+							type="button"
+						/>
+					}
+				>
+					<MoreHorizontal className="size-3.5" />
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="end" className="w-36">
+					<DropdownMenuItem onClick={onShowDetail}>
+						<Eye className="mr-2 size-3.5" />
+						{t.showDetail}
+					</DropdownMenuItem>
+					<DropdownMenuItem
+						onClick={() => {
+							setRenameValue(session.patientName ?? "");
+							setRenaming(true);
+						}}
+					>
+						<Pencil className="mr-2 size-3.5" />
+						{t.rename}
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
+		</div>
+	);
+}
+
+// ─── Main Panel ─────────────────────────────────────────────────────
+
 export function SessionPanel() {
 	const t = useSettingsStore((s) => s.t);
 	const currentSessionId = useConsultationStore((s) => s.sessionId);
@@ -23,22 +265,11 @@ export function SessionPanel() {
 
 	const [sessions, setSessions] = useState<SessionSummary[]>([]);
 	const [loading, setLoading] = useState(true);
-	const currentRef = useRef<HTMLButtonElement>(null);
-
-	// New session form
 	const [showNewForm, setShowNewForm] = useState(false);
-	const [newName, setNewName] = useState("");
-	const newInputRef = useRef<HTMLInputElement>(null);
-
-	// Rename
-	const [renamingId, setRenamingId] = useState<string | null>(null);
-	const [renameValue, setRenameValue] = useState("");
-	const renameInputRef = useRef<HTMLInputElement>(null);
-
-	// Detail view
 	const [detailSession, setDetailSession] = useState<SessionSummary | null>(
 		null
 	);
+	const currentRef = useRef<HTMLButtonElement>(null);
 
 	useEffect(() => {
 		getSessionList()
@@ -53,143 +284,42 @@ export function SessionPanel() {
 		}
 	}, [loading, currentSessionId]);
 
-	useEffect(() => {
-		if (showNewForm && newInputRef.current) {
-			newInputRef.current.focus();
-		}
-	}, [showNewForm]);
-
-	useEffect(() => {
-		if (renamingId && renameInputRef.current) {
-			renameInputRef.current.focus();
-		}
-	}, [renamingId]);
-
 	const handleSelect = async (sessionId: string) => {
-		if (sessionId === currentSessionId) {
-			return;
-		}
+		if (sessionId === currentSessionId) return;
 		const ok = await restoreSession(sessionId);
 		if (ok) {
 			window.history.replaceState(null, "", `/consultation/${sessionId}`);
 		}
 	};
 
-	const handleNewSession = async () => {
-		const name = newName.trim();
-		if (!name) {
-			return;
-		}
-		await startSession({
-			id: "",
-			name,
-			age: null,
-			gender: null,
-			history: [],
-		});
-		setNewName("");
+	const handleNewSession = async (name: string) => {
+		await startSession({ id: "", name, age: null, gender: null, history: [] });
 		setShowNewForm(false);
-		// Refresh list
+		// Update URL to the new session
+		const newId = useConsultationStore.getState().sessionId;
+		if (newId) {
+			window.history.replaceState(null, "", `/consultation/${newId}`);
+		}
 		const updated = await getSessionList().catch(() => []);
 		setSessions(updated);
 	};
 
-	const handleRename = (sessionId: string) => {
-		const name = renameValue.trim();
-		if (!name) {
-			return;
-		}
+	const handleRename = (sessionId: string, name: string) => {
 		setSessions((prev) =>
 			prev.map((s) =>
 				s.sessionId === sessionId ? { ...s, patientName: name } : s
 			)
 		);
-		setRenamingId(null);
-		setRenameValue("");
 	};
 
-	const formatTime = (dateStr: string) => {
-		const d = new Date(dateStr);
-		return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-	};
+	const sorted = deduplicateSessions(sessions, currentSessionId);
 
-	const formatDate = (dateStr: string) => {
-		const d = new Date(dateStr);
-		return d.toLocaleDateString([], {
-			month: "short",
-			day: "numeric",
-			hour: "2-digit",
-			minute: "2-digit",
-		});
-	};
-
-	// Deduplicate: keep only the most recent session per patient, but always include current
-	const deduped = (() => {
-		const byPatient = new Map<string, SessionSummary>();
-		const descending = [...sessions].sort(
-			(a, b) =>
-				new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-		);
-		for (const s of descending) {
-			const key = s.patientId ?? s.sessionId;
-			if (!byPatient.has(key)) {
-				byPatient.set(key, s);
-			}
-		}
-		const current = sessions.find((s) => s.sessionId === currentSessionId);
-		if (current) {
-			byPatient.set(current.patientId ?? current.sessionId, current);
-		}
-		return [...byPatient.values()];
-	})();
-
-	const sorted = deduped.sort(
-		(a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-	);
-
-	// Detail overlay
 	if (detailSession) {
 		return (
-			<div className="flex h-full flex-col overflow-hidden">
-				<div className="flex items-center justify-between border-b px-3 py-2">
-					<span className="font-medium text-sm">{t.showDetail}</span>
-					<Button
-						onClick={() => setDetailSession(null)}
-						size="sm"
-						variant="ghost"
-					>
-						&times;
-					</Button>
-				</div>
-				<div className="flex-1 overflow-y-auto px-3 py-2 text-xs">
-					<div className="space-y-2">
-						<div>
-							<span className="font-semibold text-muted-foreground">
-								{t.patientName}
-							</span>
-							<p>{detailSession.patientName ?? "—"}</p>
-						</div>
-						<div>
-							<span className="font-semibold text-muted-foreground">
-								Session ID
-							</span>
-							<p className="break-all">{detailSession.sessionId}</p>
-						</div>
-						<div>
-							<span className="font-semibold text-muted-foreground">
-								Created
-							</span>
-							<p>{formatDate(detailSession.createdAt)}</p>
-						</div>
-						<div>
-							<span className="font-semibold text-muted-foreground">
-								Updated
-							</span>
-							<p>{formatDate(detailSession.updatedAt)}</p>
-						</div>
-					</div>
-				</div>
-			</div>
+			<SessionDetail
+				onClose={() => setDetailSession(null)}
+				session={detailSession}
+			/>
 		);
 	}
 
@@ -203,42 +333,11 @@ export function SessionPanel() {
 				</Button>
 			</div>
 
-			{/* New session form */}
 			{showNewForm && (
-				<div className="border-b px-2 py-2">
-					<Input
-						className="mb-1.5 h-7 text-xs"
-						onChange={(e) => setNewName(e.target.value)}
-						onKeyDown={(e) => {
-							if (e.key === "Enter") {
-								handleNewSession();
-							}
-							if (e.key === "Escape") {
-								setShowNewForm(false);
-							}
-						}}
-						placeholder={t.sessionName}
-						ref={newInputRef}
-						value={newName}
-					/>
-					<div className="flex justify-end gap-1">
-						<Button
-							onClick={() => setShowNewForm(false)}
-							size="sm"
-							variant="ghost"
-						>
-							{t.cancel}
-						</Button>
-						<Button
-							disabled={!newName.trim()}
-							onClick={handleNewSession}
-							size="sm"
-							variant="default"
-						>
-							{t.create}
-						</Button>
-					</div>
-				</div>
+				<NewSessionForm
+					onCancel={() => setShowNewForm(false)}
+					onSubmit={handleNewSession}
+				/>
 			)}
 
 			<div className="flex-1 overflow-y-auto overscroll-contain px-1 py-1">
@@ -256,82 +355,16 @@ export function SessionPanel() {
 					<div className="space-y-0.5">
 						{sorted.map((s) => {
 							const isCurrent = s.sessionId === currentSessionId;
-							const isRenaming = renamingId === s.sessionId;
-
 							return (
-								<div
-									className={`group flex w-full items-center gap-1 rounded px-2 py-1.5 text-xs transition-colors ${
-										isCurrent
-											? "bg-primary/10 text-primary ring-1 ring-primary/30"
-											: "text-foreground hover:bg-muted"
-									}`}
+								<SessionItem
+									currentRef={isCurrent ? currentRef : undefined}
+									isCurrent={isCurrent}
 									key={s.sessionId}
-								>
-									<button
-										className="flex min-w-0 flex-1 items-center gap-2 text-left"
-										onClick={() => handleSelect(s.sessionId)}
-										ref={isCurrent ? currentRef : undefined}
-										type="button"
-									>
-										<User className="size-3 shrink-0 opacity-50" />
-										<div className="min-w-0 flex-1">
-											{isRenaming ? (
-												<Input
-													className="h-5 px-1 text-xs"
-													onChange={(e) => setRenameValue(e.target.value)}
-													onClick={(e) => e.stopPropagation()}
-													onKeyDown={(e) => {
-														if (e.key === "Enter") {
-															handleRename(s.sessionId);
-														}
-														if (e.key === "Escape") {
-															setRenamingId(null);
-														}
-													}}
-													ref={renameInputRef}
-													value={renameValue}
-												/>
-											) : (
-												<span className="block truncate">
-													{s.patientName ?? s.sessionId.slice(0, 8)}
-												</span>
-											)}
-											<span className="flex items-center gap-1 text-muted-foreground">
-												<Clock className="size-2.5" />
-												{formatTime(s.createdAt)}
-											</span>
-										</div>
-									</button>
-
-									{/* ... menu */}
-									<DropdownMenu>
-										<DropdownMenuTrigger
-											render={
-												<button
-													className="shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:bg-muted group-hover:opacity-100"
-													type="button"
-												/>
-											}
-										>
-											<MoreHorizontal className="size-3.5" />
-										</DropdownMenuTrigger>
-										<DropdownMenuContent align="end" className="w-36">
-											<DropdownMenuItem onClick={() => setDetailSession(s)}>
-												<Eye className="mr-2 size-3.5" />
-												{t.showDetail}
-											</DropdownMenuItem>
-											<DropdownMenuItem
-												onClick={() => {
-													setRenamingId(s.sessionId);
-													setRenameValue(s.patientName ?? "");
-												}}
-											>
-												<Pencil className="mr-2 size-3.5" />
-												{t.rename}
-											</DropdownMenuItem>
-										</DropdownMenuContent>
-									</DropdownMenu>
-								</div>
+									onRename={(name) => handleRename(s.sessionId, name)}
+									onSelect={() => handleSelect(s.sessionId)}
+									onShowDetail={() => setDetailSession(s)}
+									session={s}
+								/>
 							);
 						})}
 					</div>
