@@ -39,35 +39,59 @@ mali-opd/
 │   ├── web/        # Next.js 16 frontend (port 3001) — main app
 │   └── backend/    # Hono API server (port 8000) — AI + STT processing
 ├── packages/
-│   ├── env/        # Typed env vars via @t3-oss/env — src/web.ts and src/backend.ts
-│   ├── auth/       # Better Auth configuration
-│   ├── db/         # Prisma schema + generated client (PostgreSQL)
-│   └── config/     # Shared tooling config
+│   ├── env/        # Typed env vars via @t3-oss/env — src/web.ts, src/server.ts, src/backend.ts
+│   ├── auth/       # Better Auth configuration (basePath: /v1/auth)
+│   ├── db/         # Prisma schema + generated client (PostgreSQL via Supabase)
+│   └── config/     # Shared tooling config (Biome, TypeScript)
 ```
 
 ### Backend (`apps/backend`)
 
-Hono app with OpenAPIHono. Routes under `/v1/`:
-- `GET /health` — health check
-- `GET/POST /patients` — patient CRUD
-- `POST /sessions` — create consultation session
-- `GET /sessions/:id` — get session state
-- `POST /sessions/:id/transcribe` — process transcript chunk through LLM
-- `POST /sessions/:id/soap` — generate SOAP note
-- `POST /sessions/:id/chat` — chat Q&A
-- `POST /transcribe-audio` — Whisper STT via OpenRouter
+Hono app with OpenAPIHono, basePath `/v1`. Routes:
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/health` | Health check |
+| GET | `/patients` | List all patients |
+| GET | `/patients/:patientId` | Get patient by ID |
+| POST | `/patients` | Create patient |
+| PUT | `/patients/:patientId` | Update patient |
+| DELETE | `/patients/:patientId` | Delete patient |
+| GET | `/sessions` | List all sessions |
+| POST | `/sessions` | Create consultation session |
+| GET | `/sessions/:id` | Get session state |
+| DELETE | `/sessions/:id` | End/delete session |
+| POST | `/sessions/:id/transcribe` | Process transcript chunk through LLM |
+| POST | `/sessions/:id/chat` | Chat Q&A |
+| POST | `/sessions/:id/soap` | Generate SOAP note |
+| GET | `/sessions/:id/knowledge` | Get knowledge base |
+| POST | `/transcribe-audio` | Whisper STT via OpenRouter |
+
+Auth is handled via Better Auth at `/v1/auth/*` (mounted on the raw Hono app, not OpenAPIHono).
 
 All AI calls go through OpenRouter (not OpenAI SDK directly — uses raw `fetch`).
 
-Swagger UI available at `/v1/docs`.
+Scalar API docs available at `/v1/docs`.
+
+**Persistence**: Patients and sessions are stored in Supabase PostgreSQL via Prisma (`packages/db`). Knowledge base state is ephemeral (in-memory), rehydrated from DB on demand when a session is accessed.
 
 ### Frontend (`apps/web`)
 
-Next.js App Router. The entire UI is a single-page consultation flow:
+Next.js App Router with `typedRoutes: true` and React Compiler enabled.
+
+**URL routing**:
+- `/` — Dashboard (greeting, patient list, new consultation form)
+- `/patients` — Patient directory with CRUD
+- `/patients/[patientId]` — Patient detail
+- `/consultation/[sessionId]` — Active consultation (4 tabs: Mali / Notes / SOAP / Knowledge Base)
+- `/consultation/[sessionId]/soap` — SOAP note view
+- `/consultation/[sessionId]/summary` — Post-visit summary
+- `/login` — Auth page
 
 **State management** — Zustand stores:
 - `store/consultation.ts` — session lifecycle, STT recording, AI response merging, transcript segments
 - `store/settings.ts` — `uiLanguage` / `llmLanguage` (`"th"` | `"en"`), persisted
+- `store/auth.ts` — authentication state
 
 **Service layer** (`src/services/`):
 - `index.ts` — unified entry point; switches between real and mock based on `NEXT_PUBLIC_MOCKUP_MODE`
@@ -76,9 +100,10 @@ Next.js App Router. The entire UI is a single-page consultation flow:
 - `mock.ts` — fully offline mock data for UI development
 
 **UI flow**:
-1. Patient select screen → `startSession()` → creates backend session
+1. Dashboard → select patient → `startSession()` → creates backend session → navigates to `/consultation/:sessionId`
 2. Consultation view (4 tabs: Mali / Notes / SOAP / Knowledge Base)
 3. Recording toggle → STT → `processTranscription()` → LLM → `updateFromAI()` merges into store
+4. Direct URL access → `restoreSession()` fetches state from backend
 
 **STT modes** (set via `NEXT_PUBLIC_STT_PROVIDER`):
 - `webspeech` — browser Web Speech API only
@@ -87,163 +112,65 @@ Next.js App Router. The entire UI is a single-page consultation flow:
 
 **i18n** — `lib/i18n.ts` contains all UI strings in `th` / `en`. Access via `useSettingsStore(s => s.t)`.
 
+### Database
+
+Prisma with multi-file schema in `packages/db/prisma/schema/`:
+- `schema.prisma` — generator + datasource config (PostgreSQL, Bun runtime, ESM)
+- `auth.prisma` — Better Auth tables (user, session, account, verification)
+- `consultation.prisma` — `Patient` (→ `patient` table), `ConsultationSession` (→ `consultation_session` table) with JSON columns for evidences/symptoms/differentials/etc.
+
 ### Environment Variables
 
-**Frontend** (`apps/web/.env.local`):
+**Frontend** (`apps/web/.env`):
 ```
 NEXT_PUBLIC_API_URL=http://localhost:8000/v1
 NEXT_PUBLIC_SERVER_URL=http://localhost:3000
-NEXT_PUBLIC_WS_URL=ws://localhost:8000/api/ws
+NEXT_PUBLIC_WS_URL=ws://localhost:8000
 NEXT_PUBLIC_MOCKUP_MODE=false          # "true" for offline dev (no backend needed)
 NEXT_PUBLIC_STT_PROVIDER=hybrid        # webspeech | whisper | hybrid
 ```
 
-**Backend** (`.env` in root or `apps/backend`):
+**Backend** (`apps/backend/.env`):
 ```
 OPENROUTER_API_KEY=...                 # Required for LLM + Whisper
 PUBLIC_OPENROUTER_MODEL=google/gemini-2.5-flash-lite
-PUBLIC_STT_MODEL=openai/whisper-large-v3
+PUBLIC_STT_MODEL=openai/whisper-large-v3-turbo
 PORT=8000
-CORS_ORIGIN=*
+CORS_ORIGIN=http://localhost:3001
+DATABASE_URL=postgresql://...          # Supabase pooler (pgbouncer)
+DIRECT_URL=postgresql://...            # Supabase direct connection
+BETTER_AUTH_SECRET=...                 # 32+ char random secret
 ```
-
-See `.env.example` at the root for the full reference.
 
 ### Key Patterns
 
 - **Mock mode**: Set `NEXT_PUBLIC_MOCKUP_MODE=true` to run the frontend with no backend. All service calls go to `services/mock.ts`.
 - **AI response merging**: `updateFromAI()` in the consultation store merges evidences, symptoms, and checklist items by ID/name — it does not replace arrays wholesale.
+- **Typed routes**: Next.js `typedRoutes: true` means dynamic route strings like `` `/consultation/${id}` `` need `import type { Route } from "next"` with an `as Route` cast.
+- **Auth client**: `createAuthClient` in `lib/auth.ts` uses `baseURL` (backend origin without `/v1`) and `basePath: "/v1/auth"`.
 - **Packages import path**: Use `@mali-opd/env/web` or `@mali-opd/env/backend` — not the package root.
 - **No barrel files**: Import directly from specific modules, not re-export indexes.
 - **`apps/web/src/app/backup/`**: Legacy backup pages — do not modify or use as reference.
 - **`apps/backend/api/index.js`**: Compiled bundle for Vercel deployment — never edit or lint-fix directly.
 - **Pre-commit hook**: Husky + lint-staged runs `ultracite fix` on staged files automatically.
+- **All consultation-store functions are async** (Prisma-backed, return Promises).
 
 ---
 
 # Ultracite Code Standards
 
-This project uses **Ultracite**, a zero-config preset that enforces strict code quality standards through automated formatting and linting.
+This project uses **Ultracite** (Biome-based) for formatting and linting. Run `bun x ultracite fix` before committing.
 
-## Quick Reference
+## Key Rules
 
-- **Format code**: `bun x ultracite fix`
-- **Check for issues**: `bun x ultracite check`
-- **Diagnose setup**: `bun x ultracite doctor`
-
-Biome (the underlying engine) provides robust linting and formatting. Most issues are automatically fixable.
-
----
-
-## Core Principles
-
-Write code that is **accessible, performant, type-safe, and maintainable**. Focus on clarity and explicit intent over brevity.
-
-### Type Safety & Explicitness
-
-- Use explicit types for function parameters and return values when they enhance clarity
-- Prefer `unknown` over `any` when the type is genuinely unknown
-- Use const assertions (`as const`) for immutable values and literal types
-- Leverage TypeScript's type narrowing instead of type assertions
-- Use meaningful variable names instead of magic numbers - extract constants with descriptive names
-
-### Modern JavaScript/TypeScript
-
-- Use arrow functions for callbacks and short functions
-- Prefer `for...of` loops over `.forEach()` and indexed `for` loops
-- Use optional chaining (`?.`) and nullish coalescing (`??`) for safer property access
-- Prefer template literals over string concatenation
-- Use destructuring for object and array assignments
-- Use `const` by default, `let` only when reassignment is needed, never `var`
-
-### Async & Promises
-
-- Always `await` promises in async functions - don't forget to use the return value
-- Use `async/await` syntax instead of promise chains for better readability
-- Handle errors appropriately in async code with try-catch blocks
-- Don't use async functions as Promise executors
-
-### React & JSX
-
-- Use function components over class components
-- Call hooks at the top level only, never conditionally
-- Specify all dependencies in hook dependency arrays correctly
-- Use the `key` prop for elements in iterables (prefer unique IDs over array indices)
-- Nest children between opening and closing tags instead of passing as props
-- Don't define components inside other components
-- Use semantic HTML and ARIA attributes for accessibility:
-  - Provide meaningful alt text for images
-  - Use proper heading hierarchy
-  - Add labels for form inputs
-  - Include keyboard event handlers alongside mouse events
-  - Use semantic elements (`<button>`, `<nav>`, etc.) instead of divs with roles
-
-### Error Handling & Debugging
-
-- Remove `console.log`, `debugger`, and `alert` statements from production code
-- Throw `Error` objects with descriptive messages, not strings or other values
-- Use `try-catch` blocks meaningfully - don't catch errors just to rethrow them
-- Prefer early returns over nested conditionals for error cases
-
-### Code Organization
-
-- Keep functions focused and under reasonable cognitive complexity limits
-- Extract complex conditions into well-named boolean variables
-- Use early returns to reduce nesting
-- Prefer simple conditionals over nested ternary operators
-- Group related code together and separate concerns
-
-### Security
-
-- Add `rel="noopener"` when using `target="_blank"` on links
-- Avoid `dangerouslySetInnerHTML` unless absolutely necessary
-- Don't use `eval()` or assign directly to `document.cookie`
-- Validate and sanitize user input
-
-### Performance
-
-- Avoid spread syntax in accumulators within loops
-- Use top-level regex literals instead of creating them in loops
-- Prefer specific imports over namespace imports
-- Avoid barrel files (index files that re-export everything)
-- Use proper image components (e.g., Next.js `<Image>`) over `<img>` tags
-
-### Framework-Specific Guidance
-
-**Next.js:**
-
-- Use Next.js `<Image>` component for images
-- Use `next/head` or App Router metadata API for head elements
-- Use Server Components for async data fetching instead of async Client Components
-
-**React 19+:**
-
-- Use ref as a prop instead of `React.forwardRef`
-
-**Solid/Svelte/Vue/Qwik:**
-
-- Use `class` and `for` attributes (not `className` or `htmlFor`)
-
----
-
-## Testing
-
-- Write assertions inside `it()` or `test()` blocks
-- Avoid done callbacks in async tests - use async/await instead
-- Don't use `.only` or `.skip` in committed code
-- Keep test suites reasonably flat - avoid excessive `describe` nesting
-
-## When Biome Can't Help
-
-Biome's linter will catch most issues automatically. Focus your attention on:
-
-1. **Business logic correctness** - Biome can't validate your algorithms
-2. **Meaningful naming** - Use descriptive names for functions, variables, and types
-3. **Architecture decisions** - Component structure, data flow, and API design
-4. **Edge cases** - Handle boundary conditions and error states
-5. **User experience** - Accessibility, performance, and usability considerations
-6. **Documentation** - Add comments for complex logic, but prefer self-documenting code
-
----
-
-Most formatting and common issues are automatically fixed by Biome. Run `bun x ultracite fix` before committing to ensure compliance.
+- `const` by default, `let` when needed, never `var`
+- Arrow functions for callbacks; `for...of` over `.forEach()`
+- Optional chaining (`?.`) and nullish coalescing (`??`)
+- Template literals over string concatenation
+- `unknown` over `any`; leverage type narrowing over assertions
+- `async/await` over promise chains; always `await` in async functions
+- React: function components, hooks at top level, proper `key` props, semantic HTML
+- Next.js: use `<Image>`, App Router metadata API, Server Components for data fetching
+- React 19+: use ref as a prop instead of `React.forwardRef`
+- No `console.log`/`debugger`/`alert` in production code
+- Throw `Error` objects, not strings

@@ -19,6 +19,7 @@ import {
 	answerChatWithLLM,
 	generateSoapWithLLM,
 	processTranscriptionWithLLM,
+	refineNoteWithLLM,
 } from "./llm";
 
 const DEFAULT_CHECKLIST: ChecklistItem[] = [
@@ -465,4 +466,40 @@ export async function generateSoap(
 
 	const state = dbSessionToState(session);
 	return generateSoapWithLLM(state, kb, llmLanguage);
+}
+
+export async function refineNote(
+	sessionId: string,
+	noteContent: string,
+	prompt: string,
+	llmLanguage: "th" | "en" = "th"
+): Promise<string | null> {
+	const session = await prisma.consultationSession.findUnique({
+		where: { id: sessionId },
+		include: { patient: true },
+	});
+	if (!session) {
+		return null;
+	}
+
+	// Ensure KB
+	let kb = getKnowledgeBase(sessionId);
+	if (!kb) {
+		const state = dbSessionToState(session);
+		kb = initKnowledgeBase(sessionId, state.checklist);
+		kb.evidences = state.evidences;
+		kb.symptoms = state.symptoms;
+		kb.clinicalFacts = state.clinicalFacts;
+		kb.differentials = state.differentials;
+		for (const ev of state.evidences) {
+			kb.entries.push({
+				evidenceId: ev.id,
+				text: ev.text,
+				timestamp: ev.timestamp ?? new Date().toISOString(),
+			});
+		}
+	}
+
+	const state = dbSessionToState(session);
+	return refineNoteWithLLM(state, kb, noteContent, prompt, llmLanguage);
 }

@@ -8,7 +8,6 @@ import { DynamicSection } from "@/components/dynamic-section";
 import { KnowledgeBaseTab } from "@/components/knowledge-base-tab";
 import { MessageDrawer } from "@/components/message-drawer";
 import { SettingsTab } from "@/components/settings-tab";
-import { SoapTab } from "@/components/soap-tab";
 import { StaticSection } from "@/components/static-section";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MOCKUP_MODE } from "@/lib/config";
@@ -72,8 +71,7 @@ export default function ConsultationLandingPage() {
 							<TabsList>
 								<TabsTrigger value="tab1">{t.tabMali}</TabsTrigger>
 								<TabsTrigger value="tab2">{t.tabNote}</TabsTrigger>
-								<TabsTrigger value="tab3">{t.tabSoap}</TabsTrigger>
-								<TabsTrigger value="tab4">{t.tabKB}</TabsTrigger>
+								<TabsTrigger value="tab3">{t.tabKB}</TabsTrigger>
 							</TabsList>
 							<TabsContent
 								className="flex min-h-0 flex-1 flex-col"
@@ -93,12 +91,6 @@ export default function ConsultationLandingPage() {
 							<TabsContent
 								className="flex min-h-0 flex-1 flex-col"
 								value="tab3"
-							>
-								<SoapTab />
-							</TabsContent>
-							<TabsContent
-								className="flex min-h-0 flex-1 flex-col"
-								value="tab4"
 							>
 								<KnowledgeBaseTab />
 							</TabsContent>
