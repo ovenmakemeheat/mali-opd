@@ -31,7 +31,7 @@ patientsRouter.openapi(
 			},
 		},
 	}),
-	(c) => c.json(listPatients())
+	async (c) => c.json(await listPatients())
 );
 
 // ─── Get Patient ────────────────────────────────────────────────────
@@ -57,9 +57,9 @@ patientsRouter.openapi(
 			404: { description: "Patient not found" },
 		},
 	}),
-	(c) => {
+	async (c) => {
 		const { patientId } = c.req.valid("param");
-		const patient = getPatient(patientId);
+		const patient = await getPatient(patientId);
 		if (!patient) {
 			return c.json({ error: "Patient not found" }, 404);
 		}
@@ -118,9 +118,9 @@ patientsRouter.openapi(
 			},
 		},
 	}),
-	(c) => {
+	async (c) => {
 		const body = c.req.valid("json");
-		const patient = addPatient({
+		const patient = await addPatient({
 			name: body.name,
 			age: body.age ?? null,
 			gender: body.gender ?? null,
@@ -185,10 +185,10 @@ patientsRouter.openapi(
 			404: { description: "Patient not found" },
 		},
 	}),
-	(c) => {
+	async (c) => {
 		const { patientId } = c.req.valid("param");
 		const body = c.req.valid("json");
-		const patient = updatePatient(patientId, body);
+		const patient = await updatePatient(patientId, body);
 		if (!patient) {
 			return c.json({ error: "Patient not found" }, 404);
 		}
@@ -223,9 +223,9 @@ patientsRouter.openapi(
 			404: { description: "Patient not found" },
 		},
 	}),
-	(c) => {
+	async (c) => {
 		const { patientId } = c.req.valid("param");
-		const deleted = deletePatient(patientId);
+		const deleted = await deletePatient(patientId);
 		if (!deleted) {
 			return c.json({ error: "Patient not found" }, 404);
 		}

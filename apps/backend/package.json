@@ -13,6 +13,7 @@
     "@hono/swagger-ui": "^0.6.1",
     "@hono/zod-openapi": "^1.4.0",
     "@mali-opd/auth": "workspace:*",
+    "@mali-opd/db": "workspace:*",
     "@mali-opd/env": "workspace:*",
     "dotenv": "catalog:",
     "hono": "^4.10.7",

@@ -107,6 +107,13 @@ const strings = {
 		soapPlan: "P — Plan",
 		soapEmpty: 'กด "สร้างสรุป" เพื่อให้ AI สรุปข้อมูลการตรวจเป็น SOAP',
 		soapError: "ไม่สามารถสร้างสรุปได้ กรุณาลองใหม่",
+		// Refine note
+		refinePromptPlaceholder:
+			"พิมพ์คำสั่งให้ AI ปรับปรุงบันทึก เช่น สรุปให้กระชับ, เพิ่มรายละเอียด, แปลเป็นภาษาอังกฤษ...",
+		refineBtn: "ปรับปรุง",
+		refining: "กำลังปรับปรุง…",
+		refineError: "ไม่สามารถปรับปรุงได้ กรุณาลองใหม่",
+		defaultNoteLabel: "บันทึก",
 		// Transcript drawer
 		transcript: "Transcript",
 		record: "Record",
@@ -119,6 +126,15 @@ const strings = {
 		sttWebSpeech: "Web Speech API",
 		sttHybrid: "Hybrid (Realtime + Whisper)",
 		sttWhisper: "Whisper Only",
+		// Session panel
+		sessions: "เซสชัน",
+		noSessions: "ยังไม่มีเซสชัน",
+		newSession: "ใหม่",
+		showDetail: "ดูรายละเอียด",
+		rename: "เปลี่ยนชื่อ",
+		sessionName: "ชื่อเซสชัน",
+		create: "สร้าง",
+		cancel: "ยกเลิก",
 		// Homepage
 		welcomeBack: "ยินดีต้อนรับกลับ",
 		welcomeGeneric: "ยินดีต้อนรับสู่ MALI",
@@ -241,6 +257,13 @@ const strings = {
 		soapEmpty:
 			'Click "Generate SOAP" to let AI summarize the consultation into a SOAP note',
 		soapError: "Failed to generate SOAP note. Please try again.",
+		// Refine note
+		refinePromptPlaceholder:
+			"Type an instruction for AI to refine your note, e.g. summarize, add details, translate...",
+		refineBtn: "Refine",
+		refining: "Refining…",
+		refineError: "Failed to refine note. Please try again.",
+		defaultNoteLabel: "Note",
 		// Transcript drawer
 		transcript: "Transcript",
 		record: "Record",
@@ -253,6 +276,15 @@ const strings = {
 		sttWebSpeech: "Web Speech API",
 		sttHybrid: "Hybrid (Realtime + Whisper)",
 		sttWhisper: "Whisper Only",
+		// Session panel
+		sessions: "Sessions",
+		noSessions: "No sessions yet",
+		newSession: "New",
+		showDetail: "Show detail",
+		rename: "Rename",
+		sessionName: "Session name",
+		create: "Create",
+		cancel: "Cancel",
 		// Homepage
 		welcomeBack: "Welcome back",
 		welcomeGeneric: "Welcome to MALI",

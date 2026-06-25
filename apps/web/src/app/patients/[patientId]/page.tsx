@@ -13,22 +13,87 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getPatientList } from "@/services";
 import type { PatientInfo } from "@/types";
+
+function PatientDetailSkeleton() {
+	return (
+		<div className="h-full overflow-y-auto bg-background p-4 sm:p-6">
+			<div className="mx-auto flex max-w-4xl flex-col gap-6">
+				<Skeleton className="h-9 w-40" />
+				<div className="flex items-center gap-4">
+					<Skeleton className="h-16 w-16 rounded" />
+					<div className="space-y-2">
+						<Skeleton className="h-7 w-48" />
+						<Skeleton className="h-4 w-24" />
+					</div>
+				</div>
+				<div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+					<div className="flex flex-col gap-6">
+						<Card>
+							<CardHeader>
+								<Skeleton className="h-4 w-32" />
+							</CardHeader>
+							<CardContent className="space-y-2">
+								<Skeleton className="h-5 w-20 rounded-full" />
+								<Skeleton className="h-5 w-28 rounded-full" />
+							</CardContent>
+						</Card>
+						<Card>
+							<CardHeader>
+								<Skeleton className="h-4 w-28" />
+							</CardHeader>
+							<CardContent>
+								<div className="grid grid-cols-2 gap-4">
+									{["v1", "v2", "v3", "v4"].map((k) => (
+										<div className="space-y-1" key={k}>
+											<Skeleton className="h-3 w-10" />
+											<Skeleton className="h-4 w-16" />
+										</div>
+									))}
+								</div>
+							</CardContent>
+						</Card>
+					</div>
+					<div className="md:col-span-2">
+						<Card className="h-full">
+							<CardHeader>
+								<Skeleton className="h-4 w-40" />
+								<Skeleton className="h-3 w-56" />
+							</CardHeader>
+							<CardContent>
+								<div className="space-y-3 py-4">
+									<Skeleton className="h-4 w-full" />
+									<Skeleton className="h-4 w-3/4" />
+									<Skeleton className="h-20 w-full rounded" />
+								</div>
+							</CardContent>
+						</Card>
+					</div>
+				</div>
+			</div>
+		</div>
+	);
+}
 
 export default function PatientDetailPage() {
 	const params = useParams<{ patientId: string }>();
 	const router = useRouter();
 	const [patient, setPatient] = useState<PatientInfo | null>(null);
+	const [loading, setLoading] = useState(true);
 
 	useEffect(() => {
-		// Mock fetching specific patient
-		getPatientList().then((list) => {
-			const found = list.find((p) => p.id === params.patientId);
-			if (found) setPatient(found);
-		});
+		setLoading(true);
+		getPatientList()
+			.then((list) => {
+				const found = list.find((p) => p.id === params.patientId);
+				if (found) setPatient(found);
+			})
+			.finally(() => setLoading(false));
 	}, [params.patientId]);
 
+	if (loading) return <PatientDetailSkeleton />;
 	if (!patient) return null;
 
 	return (

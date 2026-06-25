@@ -4,6 +4,8 @@ import {
 	ChatInputSchema,
 	ConsultationStateSchema,
 	KnowledgeBaseSchema,
+	RefineNoteInputSchema,
+	RefineNoteResponseSchema,
 	SessionCreateSchema,
 	SoapInputSchema,
 	SoapResponseSchema,
@@ -17,6 +19,7 @@ import {
 	getSession,
 	listSessions,
 	processTranscription,
+	refineNote,
 } from "../services/consultation-store";
 import { getKnowledgeBase } from "../services/knowledge-base";
 
@@ -52,7 +55,7 @@ sessionsRouter.openapi(
 			},
 		},
 	}),
-	(c) => c.json(listSessions())
+	async (c) => c.json(await listSessions())
 );
 
 // ─── Create Session ──────────────────────────────────────────────────
@@ -93,9 +96,9 @@ sessionsRouter.openapi(
 			},
 		},
 	}),
-	(c) => {
+	async (c) => {
 		const body = c.req.valid("json");
-		const session = createSession(body);
+		const session = await createSession(body);
 		return c.json({ sessionId: session.sessionId, status: "created" });
 	}
 );
@@ -126,9 +129,9 @@ sessionsRouter.openapi(
 			},
 		},
 	}),
-	(c) => {
+	async (c) => {
 		const { sessionId } = c.req.valid("param");
-		const session = getSession(sessionId);
+		const session = await getSession(sessionId);
 		if (!session) {
 			return c.json({ error: "Session not found" }, 404);
 		}
@@ -169,9 +172,9 @@ sessionsRouter.openapi(
 			},
 		},
 	}),
-	(c) => {
+	async (c) => {
 		const { sessionId } = c.req.valid("param");
-		const deleted = deleteSession(sessionId);
+		const deleted = await deleteSession(sessionId);
 		if (!deleted) {
 			return c.json({ error: "Session not found" }, 404);
 		}
@@ -331,8 +334,13 @@ sessionsRouter.openapi(
 			},
 		},
 	}),
-	(c) => {
+	async (c) => {
 		const { sessionId } = c.req.valid("param");
+		// Ensure session is loaded (which initializes KB from DB if needed)
+		const session = await getSession(sessionId);
+		if (!session) {
+			return c.json({ error: "Session not found" }, 404);
+		}
 		const kb = getKnowledgeBase(sessionId);
 		if (!kb) {
 			return c.json({ error: "Knowledge base not found" }, 404);
@@ -389,6 +397,65 @@ The LLM synthesizes all collected evidences, symptoms, clinical facts, and diffe
 		} catch (err) {
 			console.error("[soap] LLM error:", err);
 			return c.json({ error: "SOAP generation failed" }, 500);
+		}
+	}
+);
+
+// ─── Refine Note ────────────────────────────────────────────────────
+sessionsRouter.openapi(
+	createRoute({
+		operationId: "refineNote",
+		method: "post",
+		path: "/{sessionId}/refine",
+		tags: ["AI Processing"],
+		summary: "Refine a clinical note with AI",
+		description:
+			"Send note content and a user prompt to the LLM. The LLM refines the note using the session context and returns the improved text.",
+		request: {
+			params: z.object({
+				sessionId: z.string().openapi({ example: "session_1234567890_abc123" }),
+			}),
+			body: {
+				content: {
+					"application/json": { schema: RefineNoteInputSchema },
+				},
+				description: "Note content and refinement instruction",
+				required: true,
+			},
+		},
+		responses: {
+			200: {
+				content: {
+					"application/json": { schema: RefineNoteResponseSchema },
+				},
+				description: "Refined note text",
+			},
+			404: {
+				description: "Session not found",
+			},
+			500: {
+				description: "LLM processing failed",
+			},
+		},
+	}),
+	async (c) => {
+		const { sessionId } = c.req.valid("param");
+		const body = c.req.valid("json");
+		const llmLanguage = body.llmLanguage ?? "th";
+		try {
+			const result = await refineNote(
+				sessionId,
+				body.noteContent,
+				body.prompt,
+				llmLanguage
+			);
+			if (result === null) {
+				return c.json({ error: "Session not found" }, 404);
+			}
+			return c.json({ result });
+		} catch (err) {
+			console.error("[refine] LLM error:", err);
+			return c.json({ error: "Note refinement failed" }, 500);
 		}
 	}
 );

@@ -1,3 +1,4 @@
+import prisma from "@mali-opd/db";
 import type {
 	AIResponse,
 	ChecklistItem,
@@ -18,81 +19,8 @@ import {
 	answerChatWithLLM,
 	generateSoapWithLLM,
 	processTranscriptionWithLLM,
+	refineNoteWithLLM,
 } from "./llm";
-
-const INITIAL_PATIENTS: PatientInfo[] = [
-	{
-		id: "P001",
-		name: "John Smith",
-		age: 45,
-		gender: "male",
-		history: ["Hypertension", "Type 2 Diabetes"],
-		lastVisit: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
-		status: "active",
-		chiefComplaint: "Chest pain for 3 days, radiating to left arm",
-		shortNote: "Known HTN/DM2 case. High risk for ACS. Pending ECG results.",
-		sessionDuration: "14m 20s",
-		tokensUsed: 3450,
-		vitals: {
-			weight: "82",
-			height: "175",
-			bmi: "26.8",
-			pulse: "78",
-			sysBP: "138",
-			diasBP: "88",
-			spo2: "97",
-			temp: "36.7",
-		},
-	},
-	{
-		id: "P002",
-		name: "Sarah Johnson",
-		age: 32,
-		gender: "female",
-		history: ["Asthma"],
-		lastVisit: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
-		status: "completed",
-		chiefComplaint: "Shortness of breath, wheezing",
-		shortNote:
-			"Asthma exacerbation likely triggered by viral URI. Prescribed inhaler step-up.",
-		sessionDuration: "08m 15s",
-		tokensUsed: 1820,
-		vitals: {
-			weight: "58",
-			height: "163",
-			bmi: "21.8",
-			pulse: "72",
-			sysBP: "118",
-			diasBP: "76",
-			spo2: "98",
-			temp: "36.5",
-		},
-	},
-	{
-		id: "P003",
-		name: "Michael Chen",
-		age: 58,
-		gender: "male",
-		history: ["Coronary Artery Disease", "Hyperlipidemia"],
-		lastVisit: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
-		status: "waiting",
-		chiefComplaint: "Follow-up for hypertension, needs refill",
-		shortNote:
-			"Routine 3-month follow up. BP is stable at home. Check lipids today.",
-		sessionDuration: "00m 00s",
-		tokensUsed: 0,
-		vitals: {
-			weight: "75",
-			height: "170",
-			bmi: "26.0",
-			pulse: "68",
-			sysBP: "142",
-			diasBP: "90",
-			spo2: "96",
-			temp: "36.6",
-		},
-	},
-];
 
 const DEFAULT_CHECKLIST: ChecklistItem[] = [
 	{
@@ -132,124 +60,281 @@ const DEFAULT_CHECKLIST: ChecklistItem[] = [
 	},
 ];
 
-const patients = new Map<string, PatientInfo>(
-	INITIAL_PATIENTS.map((p) => [p.id, p])
-);
-const sessions = new Map<string, ConsultationState>();
+// ─── Helpers ────────────────────────────────────────────────────────
+
+function generateId(prefix: string): string {
+	return `${prefix}_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
+}
+
+function dbPatientToApi(p: {
+	id: string;
+	name: string;
+	age: number | null;
+	gender: string | null;
+	history: string[];
+	vitals: unknown;
+	lastVisit: string | null;
+	status: string | null;
+	chiefComplaint: string | null;
+	shortNote: string | null;
+}): PatientInfo {
+	return {
+		id: p.id,
+		name: p.name,
+		age: p.age,
+		gender: p.gender as PatientInfo["gender"],
+		history: p.history,
+		vitals: (p.vitals as PatientInfo["vitals"]) ?? undefined,
+		lastVisit: p.lastVisit ?? undefined,
+		status: (p.status as PatientInfo["status"]) ?? undefined,
+		chiefComplaint: p.chiefComplaint ?? undefined,
+		shortNote: p.shortNote ?? undefined,
+	};
+}
+
+function dbSessionToState(s: {
+	id: string;
+	patientId: string | null;
+	patient?: {
+		id: string;
+		name: string;
+		age: number | null;
+		gender: string | null;
+		history: string[];
+		vitals: unknown;
+		lastVisit: string | null;
+		status: string | null;
+		chiefComplaint: string | null;
+		shortNote: string | null;
+	} | null;
+	evidences: unknown;
+	symptoms: unknown;
+	clinicalFacts: unknown;
+	checklist: unknown;
+	differentials: unknown;
+	transcriptSegments: unknown;
+	suggestedQuestions: unknown;
+	createdAt: Date;
+	updatedAt: Date;
+}): ConsultationState {
+	return {
+		sessionId: s.id,
+		patient: s.patient ? dbPatientToApi(s.patient) : null,
+		evidences: s.evidences as ConsultationState["evidences"],
+		symptoms: s.symptoms as ConsultationState["symptoms"],
+		clinicalFacts: s.clinicalFacts as ConsultationState["clinicalFacts"],
+		checklist: s.checklist as ConsultationState["checklist"],
+		differentials: s.differentials as ConsultationState["differentials"],
+		transcriptSegments:
+			s.transcriptSegments as ConsultationState["transcriptSegments"],
+		suggestedQuestions:
+			s.suggestedQuestions as ConsultationState["suggestedQuestions"],
+		createdAt: s.createdAt.toISOString(),
+		updatedAt: s.updatedAt.toISOString(),
+	};
+}
 
 // ─── Patient CRUD ───────────────────────────────────────────────────
 
-export function listPatients(): PatientInfo[] {
-	return [...patients.values()];
+export async function listPatients(): Promise<PatientInfo[]> {
+	const patients = await prisma.patient.findMany({
+		orderBy: { updatedAt: "desc" },
+	});
+	return patients.map(dbPatientToApi);
 }
 
-export function getPatient(id: string): PatientInfo | undefined {
-	return patients.get(id);
+export async function getPatient(id: string): Promise<PatientInfo | undefined> {
+	const p = await prisma.patient.findUnique({ where: { id } });
+	return p ? dbPatientToApi(p) : undefined;
 }
 
-export function addPatient(input: {
+export async function addPatient(input: {
 	name: string;
 	age: number | null;
 	gender: "male" | "female" | "other" | null;
 	history: string[];
 	vitals?: PatientInfo["vitals"];
-}): PatientInfo {
-	const patient: PatientInfo = {
-		id: generateId("patient"),
-		name: input.name,
-		age: input.age,
-		gender: input.gender,
-		history: input.history,
-		vitals: input.vitals,
-	};
-	patients.set(patient.id, patient);
-	return patient;
+}): Promise<PatientInfo> {
+	const p = await prisma.patient.create({
+		data: {
+			name: input.name,
+			age: input.age,
+			gender: input.gender,
+			history: input.history,
+			vitals: input.vitals ?? undefined,
+		},
+	});
+	return dbPatientToApi(p);
 }
 
-export function updatePatient(
+export async function updatePatient(
 	id: string,
 	updates: Partial<Omit<PatientInfo, "id">>
-): PatientInfo | null {
-	const existing = patients.get(id);
-	if (!existing) {
+): Promise<PatientInfo | null> {
+	try {
+		const p = await prisma.patient.update({
+			where: { id },
+			data: {
+				...(updates.name !== undefined && { name: updates.name }),
+				...(updates.age !== undefined && { age: updates.age }),
+				...(updates.gender !== undefined && { gender: updates.gender }),
+				...(updates.history !== undefined && { history: updates.history }),
+				...(updates.vitals !== undefined && {
+					vitals: updates.vitals ?? undefined,
+				}),
+				...(updates.chiefComplaint !== undefined && {
+					chiefComplaint: updates.chiefComplaint,
+				}),
+				...(updates.shortNote !== undefined && {
+					shortNote: updates.shortNote,
+				}),
+				...(updates.lastVisit !== undefined && {
+					lastVisit: updates.lastVisit,
+				}),
+				...(updates.status !== undefined && { status: updates.status }),
+			},
+		});
+		return dbPatientToApi(p);
+	} catch {
 		return null;
 	}
-	const updated = { ...existing, ...updates };
-	patients.set(id, updated);
-	return updated;
 }
 
-export function deletePatient(id: string): boolean {
-	return patients.delete(id);
+export async function deletePatient(id: string): Promise<boolean> {
+	try {
+		await prisma.patient.delete({ where: { id } });
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 // ─── Session CRUD ───────────────────────────────────────────────────
 
-export function listSessions(): Array<{
-	sessionId: string;
-	patientName: string | null;
-	patientId: string | null;
-	createdAt: string;
-	updatedAt: string;
-}> {
-	return [...sessions.values()].map((s) => ({
-		sessionId: s.sessionId,
+export async function listSessions(): Promise<
+	Array<{
+		sessionId: string;
+		patientName: string | null;
+		patientId: string | null;
+		createdAt: string;
+		updatedAt: string;
+	}>
+> {
+	const sessions = await prisma.consultationSession.findMany({
+		include: { patient: true },
+		orderBy: { updatedAt: "desc" },
+	});
+	return sessions.map((s) => ({
+		sessionId: s.id,
 		patientName: s.patient?.name ?? null,
-		patientId: s.patient?.id ?? null,
-		createdAt: s.createdAt,
-		updatedAt: s.updatedAt,
+		patientId: s.patientId,
+		createdAt: s.createdAt.toISOString(),
+		updatedAt: s.updatedAt.toISOString(),
 	}));
 }
 
-export function createSession(input: SessionCreate): ConsultationState {
-	const now = new Date().toISOString();
-	const existingPatient = patients.get(input.patientId);
-	const patient: PatientInfo = existingPatient ?? {
-		id: input.patientId,
-		name: input.patientName,
-		age: input.age ?? null,
-		gender: input.gender ?? null,
-		history: [],
-	};
-	const session: ConsultationState = {
-		sessionId: generateId("session"),
-		patient,
-		evidences: [],
-		symptoms: [],
-		clinicalFacts: [],
-		checklist: DEFAULT_CHECKLIST,
-		differentials: [],
-		transcriptSegments: [],
-		suggestedQuestions: [],
-		createdAt: now,
-		updatedAt: now,
-	};
-	sessions.set(session.sessionId, session);
-	// Init knowledge base for this session
-	initKnowledgeBase(session.sessionId, DEFAULT_CHECKLIST);
-	return session;
+export async function createSession(
+	input: SessionCreate
+): Promise<ConsultationState> {
+	// Find or create the patient
+	let patient = await prisma.patient.findUnique({
+		where: { id: input.patientId },
+	});
+	if (!patient) {
+		patient = await prisma.patient.create({
+			data: {
+				id: input.patientId || undefined,
+				name: input.patientName,
+				age: input.age ?? null,
+				gender: input.gender ?? null,
+				history: [],
+			},
+		});
+	}
+
+	const session = await prisma.consultationSession.create({
+		data: {
+			patientId: patient.id,
+			checklist: DEFAULT_CHECKLIST,
+		},
+		include: { patient: true },
+	});
+
+	// Init in-memory knowledge base for LLM context
+	initKnowledgeBase(session.id, DEFAULT_CHECKLIST);
+
+	return dbSessionToState(session);
 }
 
-export function getSession(sessionId: string): ConsultationState | undefined {
-	return sessions.get(sessionId);
+export async function getSession(
+	sessionId: string
+): Promise<ConsultationState | undefined> {
+	const session = await prisma.consultationSession.findUnique({
+		where: { id: sessionId },
+		include: { patient: true },
+	});
+	if (!session) {
+		return undefined;
+	}
+
+	// Ensure knowledge base is initialized for this session
+	if (!getKnowledgeBase(sessionId)) {
+		const state = dbSessionToState(session);
+		const kb = initKnowledgeBase(sessionId, state.checklist);
+		// Rehydrate KB from persisted state
+		kb.evidences = state.evidences;
+		kb.symptoms = state.symptoms;
+		kb.clinicalFacts = state.clinicalFacts;
+		kb.differentials = state.differentials;
+		for (const ev of state.evidences) {
+			kb.entries.push({
+				evidenceId: ev.id,
+				text: ev.text,
+				timestamp: ev.timestamp ?? new Date().toISOString(),
+			});
+		}
+	}
+
+	return dbSessionToState(session);
 }
 
-export function deleteSession(sessionId: string): boolean {
-	deleteKnowledgeBase(sessionId);
-	return sessions.delete(sessionId);
+export async function deleteSession(sessionId: string): Promise<boolean> {
+	try {
+		await prisma.consultationSession.delete({ where: { id: sessionId } });
+		deleteKnowledgeBase(sessionId);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 export async function processTranscription(
 	input: TranscriptionInput
 ): Promise<AIResponse | null> {
-	const session = sessions.get(input.sessionId);
+	const session = await prisma.consultationSession.findUnique({
+		where: { id: input.sessionId },
+		include: { patient: true },
+	});
 	if (!session) {
 		return null;
 	}
 
-	const kb = getKnowledgeBase(input.sessionId);
+	// Ensure KB is initialized
+	let kb = getKnowledgeBase(input.sessionId);
 	if (!kb) {
-		return null;
+		const state = dbSessionToState(session);
+		kb = initKnowledgeBase(input.sessionId, state.checklist);
+		kb.evidences = state.evidences;
+		kb.symptoms = state.symptoms;
+		kb.clinicalFacts = state.clinicalFacts;
+		kb.differentials = state.differentials;
+		for (const ev of state.evidences) {
+			kb.entries.push({
+				evidenceId: ev.id,
+				text: ev.text,
+				timestamp: ev.timestamp ?? new Date().toISOString(),
+			});
+		}
 	}
 
 	const now = new Date().toISOString();
@@ -266,7 +351,7 @@ export async function processTranscription(
 		timestamp: now,
 	};
 
-	// LLM sees the full knowledge base — learns cumulatively
+	// LLM sees the full knowledge base
 	const llmResult = await processTranscriptionWithLLM(
 		kb,
 		input.text,
@@ -289,54 +374,132 @@ export async function processTranscription(
 		...llmResult,
 	};
 
-	// Update session state from knowledge base
+	// Persist updated state to DB
 	const updatedKb = getKnowledgeBase(input.sessionId)!;
-	session.evidences.push(evidence);
-	session.transcriptSegments.push(transcriptSegment);
-	session.symptoms = updatedKb.symptoms;
-	session.clinicalFacts = updatedKb.clinicalFacts;
-	session.checklist = updatedKb.checklist;
-	session.differentials = updatedKb.differentials;
-	session.suggestedQuestions = llmResult.suggestedQuestions;
-	session.updatedAt = now;
+	const currentEvidences = session.evidences as Evidence[];
+	const currentSegments = session.transcriptSegments as Array<{
+		id: string;
+		text: string;
+		evidenceId?: string;
+		timestamp?: string;
+	}>;
+
+	await prisma.consultationSession.update({
+		where: { id: input.sessionId },
+		data: {
+			evidences: [...currentEvidences, evidence],
+			transcriptSegments: [...currentSegments, transcriptSegment],
+			symptoms: updatedKb.symptoms,
+			clinicalFacts: updatedKb.clinicalFacts,
+			checklist: updatedKb.checklist,
+			differentials: updatedKb.differentials,
+			suggestedQuestions: llmResult.suggestedQuestions,
+		},
+	});
 
 	return response;
 }
 
-export function answerChat(
+export async function answerChat(
 	sessionId: string,
 	question: string
-): Promise<string | null> | null {
-	const session = sessions.get(sessionId);
+): Promise<string | null> {
+	const session = await prisma.consultationSession.findUnique({
+		where: { id: sessionId },
+		include: { patient: true },
+	});
 	if (!session) {
 		return null;
 	}
 
-	const kb = getKnowledgeBase(sessionId);
+	// Ensure KB
+	let kb = getKnowledgeBase(sessionId);
 	if (!kb) {
-		return null;
+		const state = dbSessionToState(session);
+		kb = initKnowledgeBase(sessionId, state.checklist);
+		kb.evidences = state.evidences;
+		kb.symptoms = state.symptoms;
+		kb.clinicalFacts = state.clinicalFacts;
+		kb.differentials = state.differentials;
+		for (const ev of state.evidences) {
+			kb.entries.push({
+				evidenceId: ev.id,
+				text: ev.text,
+				timestamp: ev.timestamp ?? new Date().toISOString(),
+			});
+		}
 	}
 
-	return answerChatWithLLM(session, kb, question);
+	const state = dbSessionToState(session);
+	return answerChatWithLLM(state, kb, question);
 }
 
-export function generateSoap(
+export async function generateSoap(
 	sessionId: string,
 	llmLanguage: "th" | "en" = "th"
-): Promise<SoapNote | null> | null {
-	const session = sessions.get(sessionId);
+): Promise<SoapNote | null> {
+	const session = await prisma.consultationSession.findUnique({
+		where: { id: sessionId },
+		include: { patient: true },
+	});
 	if (!session) {
 		return null;
 	}
 
-	const kb = getKnowledgeBase(sessionId);
+	// Ensure KB
+	let kb = getKnowledgeBase(sessionId);
 	if (!kb) {
+		const state = dbSessionToState(session);
+		kb = initKnowledgeBase(sessionId, state.checklist);
+		kb.evidences = state.evidences;
+		kb.symptoms = state.symptoms;
+		kb.clinicalFacts = state.clinicalFacts;
+		kb.differentials = state.differentials;
+		for (const ev of state.evidences) {
+			kb.entries.push({
+				evidenceId: ev.id,
+				text: ev.text,
+				timestamp: ev.timestamp ?? new Date().toISOString(),
+			});
+		}
+	}
+
+	const state = dbSessionToState(session);
+	return generateSoapWithLLM(state, kb, llmLanguage);
+}
+
+export async function refineNote(
+	sessionId: string,
+	noteContent: string,
+	prompt: string,
+	llmLanguage: "th" | "en" = "th"
+): Promise<string | null> {
+	const session = await prisma.consultationSession.findUnique({
+		where: { id: sessionId },
+		include: { patient: true },
+	});
+	if (!session) {
 		return null;
 	}
 
-	return generateSoapWithLLM(session, kb, llmLanguage);
-}
+	// Ensure KB
+	let kb = getKnowledgeBase(sessionId);
+	if (!kb) {
+		const state = dbSessionToState(session);
+		kb = initKnowledgeBase(sessionId, state.checklist);
+		kb.evidences = state.evidences;
+		kb.symptoms = state.symptoms;
+		kb.clinicalFacts = state.clinicalFacts;
+		kb.differentials = state.differentials;
+		for (const ev of state.evidences) {
+			kb.entries.push({
+				evidenceId: ev.id,
+				text: ev.text,
+				timestamp: ev.timestamp ?? new Date().toISOString(),
+			});
+		}
+	}
 
-function generateId(prefix: string): string {
-	return `${prefix}_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
+	const state = dbSessionToState(session);
+	return refineNoteWithLLM(state, kb, noteContent, prompt, llmLanguage);
 }

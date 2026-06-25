@@ -130,3 +130,16 @@ export function generateSoap(
 		llmLanguage,
 	});
 }
+
+export function refineNote(
+	sessionId: string,
+	noteContent: string,
+	prompt: string,
+	llmLanguage: "th" | "en"
+): Promise<{ result: string }> {
+	return apiClient.post<{ result: string }>(`/sessions/${sessionId}/refine`, {
+		noteContent,
+		prompt,
+		llmLanguage,
+	});
+}

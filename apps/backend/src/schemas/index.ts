@@ -240,6 +240,31 @@ export const SoapInputSchema = z
 	})
 	.openapi("SoapInput");
 
+export const RefineNoteInputSchema = z
+	.object({
+		noteContent: z.string().openapi({
+			example: "Patient presents with chest pain...",
+			description: "Current note content to refine",
+		}),
+		prompt: z.string().min(1).openapi({
+			example: "Make this more concise and add differential diagnoses",
+			description: "User instruction for how to refine the note",
+		}),
+		llmLanguage: z.enum(["th", "en"]).optional().openapi({
+			example: "th",
+			description: "Language for output (defaults to Thai)",
+		}),
+	})
+	.openapi("RefineNoteInput");
+
+export const RefineNoteResponseSchema = z
+	.object({
+		result: z.string().openapi({
+			example: "Refined note content...",
+		}),
+	})
+	.openapi("RefineNoteResponse");
+
 // ─── Response Schemas ────────────────────────────────────────────────
 export const AIResponseSchema = z
 	.object({

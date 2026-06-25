@@ -1,9 +1,56 @@
 "use client";
 
-import { AudioLines, Loader2, Mic, MicOff } from "lucide-react";
+import { AudioLines, Loader2, LogOut, Mic, MicOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SessionPanel } from "@/components/session-panel";
+import { SettingsPanel } from "@/components/settings-panel";
+import { Button } from "@/components/ui/button";
+import { MOCKUP_MODE } from "@/lib/config";
+import { useAuthStore } from "@/store/auth";
 import { useConsultationStore } from "@/store/consultation";
 import { useSettingsStore } from "@/store/settings";
+
+function DrawerToolbar() {
+	const session = useAuthStore((s) => s.session);
+	const logout = useAuthStore((s) => s.logout);
+	const t = useSettingsStore((s) => s.t);
+
+	const userName = session?.user?.name ?? "Doctor";
+
+	return (
+		<div className="flex items-center justify-between border-t px-3 py-2">
+			<div className="flex items-center gap-2">
+				<div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary">
+					<span className="font-semibold text-[10px]">
+						{userName.charAt(0).toUpperCase()}
+					</span>
+				</div>
+				<div className="min-w-0">
+					<p className="truncate text-xs font-medium leading-tight">
+						{userName}
+					</p>
+					<p className="text-[10px] text-muted-foreground leading-tight">
+						Physician
+					</p>
+				</div>
+			</div>
+			<div className="flex items-center gap-1">
+				<SettingsPanel />
+				{session && !MOCKUP_MODE && (
+					<Button
+						className="size-7"
+						onClick={logout}
+						size="icon"
+						title={t.logout}
+						variant="ghost"
+					>
+						<LogOut className="size-3.5" />
+					</Button>
+				)}
+			</div>
+		</div>
+	);
+}
 
 export function MessageDrawer() {
 	const [open, setOpen] = useState(true);
@@ -53,132 +100,143 @@ export function MessageDrawer() {
 				}`}
 			>
 				<div className="flex h-full w-64 flex-col bg-card ring-1 ring-foreground/10">
-					<div className="flex items-center justify-between border-b px-3 py-2">
-						<span className="font-medium text-sm">{t.transcript}</span>
-						<button
-							aria-label={
-								isRecording ? t.stop + " recording" : t.record + " recording"
-							}
-							className={`flex items-center gap-1.5 rounded px-2 py-1 text-xs transition-colors disabled:opacity-50 ${
-								isRecording
-									? "bg-destructive/10 text-destructive hover:bg-destructive/20"
-									: "bg-primary/10 text-primary hover:bg-primary/20"
-							}`}
-							disabled={isProcessing}
-							onClick={toggleRecording}
-							type="button"
-						>
-							{isProcessing && <Loader2 className="size-3 animate-spin" />}
-							{!isProcessing && isRecording && <MicOff className="size-3" />}
-							{!(isProcessing || isRecording) && <Mic className="size-3" />}
-							{isProcessing && t.processing}
-							{!isProcessing && isRecording && t.stop}
-							{!(isProcessing || isRecording) && t.record}
-						</button>
+					{/* Session panel — 30% */}
+					<div className="h-[30%] shrink-0 border-b">
+						<SessionPanel />
 					</div>
 
-					<div className="flex-1 overflow-y-auto overscroll-contain px-3 py-3">
-						{hasContent ? (
-							<div className="space-y-2">
-								{transcriptSegments.map((seg, i) => {
-									const tags = seg.evidenceId
-										? (evidenceTagMap.get(seg.evidenceId) ?? [])
-										: [];
-									return (
-										<div
-											className="group border-border border-b border-dashed py-2 last:border-0"
-											key={seg.id ?? i}
-										>
-											<p className="text-sm leading-relaxed">{seg.text}</p>
-											<div className="grid grid-rows-[0fr] transition-all duration-200 group-hover:grid-rows-[1fr]">
-												<div className="overflow-hidden">
-													<div className="mt-1.5 flex flex-wrap gap-1">
-														{tags.length > 0 ? (
-															tags.map((tag) => (
-																<span
-																	className="rounded bg-primary/10 px-1.5 py-0.5 text-primary text-xs"
-																	key={tag}
-																>
-																	{tag}
+					{/* Transcript panel — 70% */}
+					<div className="flex min-h-0 flex-1 flex-col">
+						<div className="flex items-center justify-between border-b px-3 py-2">
+							<span className="font-medium text-sm">{t.transcript}</span>
+							<button
+								aria-label={
+									isRecording ? t.stop + " recording" : t.record + " recording"
+								}
+								className={`flex items-center gap-1.5 rounded px-2 py-1 text-xs transition-colors disabled:opacity-50 ${
+									isRecording
+										? "bg-destructive/10 text-destructive hover:bg-destructive/20"
+										: "bg-primary/10 text-primary hover:bg-primary/20"
+								}`}
+								disabled={isProcessing}
+								onClick={toggleRecording}
+								type="button"
+							>
+								{isProcessing && <Loader2 className="size-3 animate-spin" />}
+								{!isProcessing && isRecording && <MicOff className="size-3" />}
+								{!(isProcessing || isRecording) && <Mic className="size-3" />}
+								{isProcessing && t.processing}
+								{!isProcessing && isRecording && t.stop}
+								{!(isProcessing || isRecording) && t.record}
+							</button>
+						</div>
+
+						<div className="flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+							{hasContent ? (
+								<div className="space-y-2">
+									{transcriptSegments.map((seg, i) => {
+										const tags = seg.evidenceId
+											? (evidenceTagMap.get(seg.evidenceId) ?? [])
+											: [];
+										return (
+											<div
+												className="group border-border border-b border-dashed py-2 last:border-0"
+												key={seg.id ?? i}
+											>
+												<p className="text-sm leading-relaxed">{seg.text}</p>
+												<div className="grid grid-rows-[0fr] transition-all duration-200 group-hover:grid-rows-[1fr]">
+													<div className="overflow-hidden">
+														<div className="mt-1.5 flex flex-wrap gap-1">
+															{tags.length > 0 ? (
+																tags.map((tag) => (
+																	<span
+																		className="rounded bg-primary/10 px-1.5 py-0.5 text-primary text-xs"
+																		key={tag}
+																	>
+																		{tag}
+																	</span>
+																))
+															) : (
+																<span className="text-muted-foreground/50 text-xs italic">
+																	{t.noLinkedDiagnosis}
 																</span>
-															))
-														) : (
-															<span className="text-muted-foreground/50 text-xs italic">
-																{t.noLinkedDiagnosis}
-															</span>
-														)}
+															)}
+														</div>
 													</div>
 												</div>
+												{seg.timestamp && (
+													<p className="mt-0.5 text-muted-foreground text-xs">
+														{new Date(seg.timestamp).toLocaleTimeString()}
+													</p>
+												)}
 											</div>
-											{seg.timestamp && (
-												<p className="mt-0.5 text-muted-foreground text-xs">
-													{new Date(seg.timestamp).toLocaleTimeString()}
-												</p>
-											)}
+										);
+									})}
+
+									{/* Live interim text — shown while speech is being recognized */}
+									{interimText && (
+										<div className="border-border border-b border-dashed py-2 last:border-0">
+											<p className="text-muted-foreground/70 text-sm italic leading-relaxed">
+												{interimText}
+											</p>
 										</div>
-									);
-								})}
+									)}
 
-								{/* Live interim text — shown while speech is being recognized */}
-								{interimText && (
-									<div className="border-border border-b border-dashed py-2 last:border-0">
-										<p className="text-muted-foreground/70 text-sm italic leading-relaxed">
-											{interimText}
-										</p>
-									</div>
-								)}
+									<div ref={bottomRef} />
+								</div>
+							) : (
+								<p className="text-muted-foreground text-sm italic">
+									{isRecording ? t.listening : t.pressRecord}
+								</p>
+							)}
+						</div>
 
-								<div ref={bottomRef} />
+						{processingStage && (
+							<div className="border-t px-3 py-1.5">
+								<p className="animate-pulse text-muted-foreground/70 text-xs">
+									{processingStage}
+								</p>
 							</div>
-						) : (
-							<p className="text-muted-foreground text-sm italic">
-								{isRecording ? t.listening : t.pressRecord}
-							</p>
 						)}
-					</div>
 
-					{processingStage && (
-						<div className="border-t px-3 py-1.5">
-							<p className="animate-pulse text-muted-foreground/70 text-xs">
-								{processingStage}
-							</p>
-						</div>
-					)}
+						{error && (
+							<div className="border-t px-3 py-2">
+								<p className="text-destructive text-xs">{error}</p>
+							</div>
+						)}
 
-					{error && (
-						<div className="border-t px-3 py-2">
-							<p className="text-destructive text-xs">{error}</p>
-						</div>
-					)}
-
-					{/* STT provider selector */}
-					<div className="flex items-center justify-between border-t px-3 py-2">
-						{isRecording ? (
-							<div className="flex items-center gap-1.5">
-								<span className="h-1.5 w-1.5 animate-pulse rounded-full bg-destructive" />
+						{/* STT provider selector */}
+						<div className="flex items-center justify-between border-t px-3 py-2">
+							{isRecording ? (
+								<div className="flex items-center gap-1.5">
+									<span className="h-1.5 w-1.5 animate-pulse rounded-full bg-destructive" />
+									<span className="text-muted-foreground text-xs">
+										{t.listening}
+									</span>
+								</div>
+							) : (
 								<span className="text-muted-foreground text-xs">
-									{t.listening}
+									{t.sttLabel}
 								</span>
-							</div>
-						) : (
-							<span className="text-muted-foreground text-xs">
-								{t.sttLabel}
-							</span>
-						)}
-						<select
-							className="rounded border border-border bg-background px-2 py-0.5 text-foreground text-xs disabled:opacity-50"
-							disabled={isRecording}
-							onChange={(e) =>
-								setSttProvider(
-									e.target.value as "webspeech" | "whisper" | "hybrid"
-								)
-							}
-							value={sttProvider}
-						>
-							<option value="webspeech">{t.sttWebSpeech}</option>
-							<option value="hybrid">{t.sttHybrid}</option>
-							<option value="whisper">{t.sttWhisper}</option>
-						</select>
+							)}
+							<select
+								className="rounded border border-border bg-background px-2 py-0.5 text-foreground text-xs disabled:opacity-50"
+								disabled={isRecording}
+								onChange={(e) =>
+									setSttProvider(
+										e.target.value as "webspeech" | "whisper" | "hybrid"
+									)
+								}
+								value={sttProvider}
+							>
+								<option value="webspeech">{t.sttWebSpeech}</option>
+								<option value="hybrid">{t.sttHybrid}</option>
+								<option value="whisper">{t.sttWhisper}</option>
+							</select>
+						</div>
+
+						{/* Account & Settings toolbar */}
+						<DrawerToolbar />
 					</div>
 				</div>
 			</div>

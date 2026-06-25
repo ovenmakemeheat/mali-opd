@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { createNewPatient, getPatientList, removePatient } from "@/services";
 import { useSettingsStore } from "@/store/settings";
 import type { PatientInfo } from "@/types";
@@ -21,14 +22,17 @@ export default function PatientsPage() {
 	const [age, setAge] = useState("");
 	const [gender, setGender] = useState("");
 	const [loading, setLoading] = useState(false);
+	const [listLoading, setListLoading] = useState(true);
 	const router = useRouter();
 
 	const fetchPatients = useCallback(() => {
+		setListLoading(true);
 		getPatientList()
 			.then(setPatients)
 			.catch(() => {
 				// backend unreachable
-			});
+			})
+			.finally(() => setListLoading(false));
 	}, []);
 
 	useEffect(() => {
@@ -152,53 +156,74 @@ export default function PatientsPage() {
 
 				{/* Patient list */}
 				<div className="flex flex-col gap-2">
-					{filtered.map((p) => (
-						<div
-							className="flex items-center justify-between rounded-lg border border-border px-4 py-3 transition-colors hover:bg-muted/50"
-							key={p.id}
-						>
-							<div className="flex items-center gap-3">
-								<div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted">
-									<Users className="h-4 w-4 text-muted-foreground" />
-								</div>
-								<div>
-									<p className="font-medium text-sm">{p.name}</p>
-									<div className="flex items-center gap-1.5">
-										{p.age && (
-											<span className="text-muted-foreground text-xs">
-												{p.age} {t.yearsUnit}
-											</span>
-										)}
-										{p.gender && (
-											<Badge
-												className="text-[10px] leading-none"
-												variant="outline"
-											>
-												{p.gender}
-											</Badge>
-										)}
+					{listLoading
+						? ["pl1", "pl2", "pl3", "pl4"].map((k) => (
+								<div
+									className="flex items-center justify-between rounded-lg border border-border px-4 py-3"
+									key={k}
+								>
+									<div className="flex items-center gap-3">
+										<Skeleton className="h-9 w-9 rounded-full" />
+										<div className="space-y-1.5">
+											<Skeleton className="h-3.5 w-32" />
+											<Skeleton className="h-3 w-20" />
+										</div>
+									</div>
+									<div className="flex items-center gap-2">
+										<Skeleton className="h-8 w-16 rounded-md" />
+										<Skeleton className="h-8 w-8 rounded-md" />
 									</div>
 								</div>
+							))
+						: null}
+					{!listLoading &&
+						filtered.map((p) => (
+							<div
+								className="flex items-center justify-between rounded-lg border border-border px-4 py-3 transition-colors hover:bg-muted/50"
+								key={p.id}
+							>
+								<div className="flex items-center gap-3">
+									<div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted">
+										<Users className="h-4 w-4 text-muted-foreground" />
+									</div>
+									<div>
+										<p className="font-medium text-sm">{p.name}</p>
+										<div className="flex items-center gap-1.5">
+											{p.age && (
+												<span className="text-muted-foreground text-xs">
+													{p.age} {t.yearsUnit}
+												</span>
+											)}
+											{p.gender && (
+												<Badge
+													className="text-[10px] leading-none"
+													variant="outline"
+												>
+													{p.gender}
+												</Badge>
+											)}
+										</div>
+									</div>
+								</div>
+								<div className="flex items-center gap-2">
+									<Button
+										onClick={() => router.push(`/patients/${p.id}` as Route)}
+										size="sm"
+										variant="outline"
+									>
+										Details
+									</Button>
+									<Button
+										onClick={() => handleDelete(p.id)}
+										size="icon"
+										variant="ghost"
+									>
+										<Trash2 className="h-4 w-4 text-muted-foreground" />
+									</Button>
+								</div>
 							</div>
-							<div className="flex items-center gap-2">
-								<Button
-									onClick={() => router.push(`/patients/${p.id}` as Route)}
-									size="sm"
-									variant="outline"
-								>
-									Details
-								</Button>
-								<Button
-									onClick={() => handleDelete(p.id)}
-									size="icon"
-									variant="ghost"
-								>
-									<Trash2 className="h-4 w-4 text-muted-foreground" />
-								</Button>
-							</div>
-						</div>
-					))}
-					{filtered.length === 0 && (
+						))}
+					{!listLoading && filtered.length === 0 && (
 						<p className="py-8 text-center text-muted-foreground text-sm">
 							{t.noPatientsYet}
 						</p>

@@ -6,7 +6,9 @@ import { getStrings } from "@/lib/i18n";
 interface SettingsStore {
 	llmLanguage: Lang;
 	setLlmLanguage: (lang: Lang) => void;
+	setShowSettingsTab: (show: boolean) => void;
 	setUiLanguage: (lang: Lang) => void;
+	showSettingsTab: boolean;
 	t: ReturnType<typeof getStrings>;
 	uiLanguage: Lang;
 }
@@ -16,9 +18,11 @@ export const useSettingsStore = create<SettingsStore>()(
 		(set) => ({
 			llmLanguage: "th",
 			uiLanguage: "th",
+			showSettingsTab: false,
 			t: getStrings("th"),
 			setLlmLanguage: (lang) => set({ llmLanguage: lang }),
 			setUiLanguage: (lang) => set({ uiLanguage: lang, t: getStrings(lang) }),
+			setShowSettingsTab: (show) => set({ showSettingsTab: show }),
 		}),
 		{
 			name: "mali-settings",

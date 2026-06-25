@@ -1,35 +1,139 @@
 "use client";
 
-import { ClipboardList, Save } from "lucide-react";
-import { useState } from "react";
+import {
+	Check,
+	ClipboardList,
+	Copy,
+	Loader2,
+	Plus,
+	Save,
+	Send,
+	Sparkles,
+	X,
+} from "lucide-react";
+import { useCallback, useRef, useState } from "react";
+import { refineNote } from "@/services/consultation";
 import { useConsultationStore } from "@/store/consultation";
 import { useSettingsStore } from "@/store/settings";
+import { RichEditor } from "./rich-editor";
 import { Button } from "./ui/button";
+
+interface NoteTab {
+	content: string;
+	id: string;
+	label: string;
+}
 
 export function DoctorNoteTab() {
 	const patient = useConsultationStore((s) => s.patient);
+	const sessionId = useConsultationStore((s) => s.sessionId);
 	const t = useSettingsStore((s) => s.t);
-	const [notes, setNotes] = useState<Record<string, string>>({});
+	const llmLanguage = useSettingsStore((s) => s.llmLanguage);
 	const [saved, setSaved] = useState(false);
+	const [copied, setCopied] = useState(false);
 
-	const sections = [
-		{ key: "cc", label: t.ccLabel, placeholder: t.ccPlaceholder },
-		{ key: "hpi", label: t.hpiLabel, placeholder: t.hpiPlaceholder },
-		{ key: "pmh", label: t.pmhLabel, placeholder: t.pmhPlaceholder },
-		{ key: "meds", label: t.medsLabel, placeholder: t.medsPlaceholder },
-		{ key: "fh", label: t.fhLabel, placeholder: t.fhPlaceholder },
-		{ key: "pe", label: t.peLabel, placeholder: t.pePlaceholder },
-		{
-			key: "assessment",
-			label: t.assessmentLabel,
-			placeholder: t.assessmentPlaceholder,
+	// AI refine state
+	const [refinePrompt, setRefinePrompt] = useState("");
+	const [refineLoading, setRefineLoading] = useState(false);
+	const [refineError, setRefineError] = useState<string | null>(null);
+	const promptRef = useRef<HTMLInputElement>(null);
+
+	const [tabs, setTabs] = useState<NoteTab[]>(() => [
+		{ id: "note_1", label: t.defaultNoteLabel, content: "" },
+	]);
+	const [activeTabId, setActiveTabId] = useState("note_1");
+	const [renamingId, setRenamingId] = useState<string | null>(null);
+	const [renameValue, setRenameValue] = useState("");
+
+	const activeTab = tabs.find((tab) => tab.id === activeTabId);
+
+	const handleContentChange = useCallback(
+		(text: string) => {
+			setTabs((prev) =>
+				prev.map((tab) =>
+					tab.id === activeTabId ? { ...tab, content: text } : tab
+				)
+			);
+			setSaved(false);
 		},
-		{ key: "plan", label: t.planLabel, placeholder: t.planPlaceholder },
-	];
+		[activeTabId]
+	);
 
-	const set = (key: string) => (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-		setNotes((prev) => ({ ...prev, [key]: e.target.value }));
-		setSaved(false);
+	const handleRefine = async () => {
+		if (!sessionId || !refinePrompt.trim() || !activeTab) {
+			return;
+		}
+		setRefineLoading(true);
+		setRefineError(null);
+		try {
+			const { result } = await refineNote(
+				sessionId,
+				activeTab.content,
+				refinePrompt.trim(),
+				llmLanguage
+			);
+			setTabs((prev) =>
+				prev.map((tab) =>
+					tab.id === activeTabId ? { ...tab, content: result } : tab
+				)
+			);
+			setRefinePrompt("");
+		} catch {
+			setRefineError(t.refineError);
+		} finally {
+			setRefineLoading(false);
+		}
+	};
+
+	const handleCopyAll = () => {
+		const text = tabs
+			.filter((tab) => tab.content.trim())
+			.map((tab) => `${tab.label}\n${tab.content}`)
+			.join("\n\n");
+		navigator.clipboard.writeText(text);
+		setCopied(true);
+		setTimeout(() => setCopied(false), 2000);
+	};
+
+	const handleAddTab = () => {
+		const id = `note_${Date.now()}`;
+		const newTab: NoteTab = {
+			id,
+			label: `${t.defaultNoteLabel} ${tabs.length + 1}`,
+			content: "",
+		};
+		setTabs((prev) => [...prev, newTab]);
+		setActiveTabId(id);
+	};
+
+	const handleCloseTab = (id: string) => {
+		if (tabs.length <= 1) {
+			return;
+		}
+		setTabs((prev) => {
+			const next = prev.filter((tab) => tab.id !== id);
+			if (activeTabId === id && next.length > 0) {
+				setActiveTabId(next[0].id);
+			}
+			return next;
+		});
+	};
+
+	const startRename = (id: string, currentLabel: string) => {
+		setRenamingId(id);
+		setRenameValue(currentLabel);
+	};
+
+	const commitRename = () => {
+		if (renamingId && renameValue.trim()) {
+			setTabs((prev) =>
+				prev.map((tab) =>
+					tab.id === renamingId ? { ...tab, label: renameValue.trim() } : tab
+				)
+			);
+		}
+		setRenamingId(null);
+		setRenameValue("");
 	};
 
 	const handleSave = () => {
@@ -37,10 +141,12 @@ export function DoctorNoteTab() {
 		setTimeout(() => setSaved(false), 2000);
 	};
 
+	const hasContent = tabs.some((tab) => tab.content.trim());
+
 	return (
-		<div className="flex h-full flex-col overflow-y-auto">
-			{/* Sticky header */}
-			<div className="sticky top-0 z-10 flex items-center justify-between border-border border-b bg-background px-4 py-2">
+		<div className="flex h-full flex-col overflow-hidden">
+			{/* Header */}
+			<div className="flex items-center justify-between border-border border-b bg-background px-4 py-2">
 				<div className="flex items-center gap-2">
 					<ClipboardList className="h-4 w-4 text-muted-foreground" />
 					<span className="font-semibold text-sm">{t.doctorNote}</span>
@@ -50,33 +156,191 @@ export function DoctorNoteTab() {
 						</span>
 					)}
 				</div>
-				<Button
-					onClick={handleSave}
-					size="sm"
-					variant={saved ? "default" : "outline"}
-				>
-					<Save className="mr-1.5 h-3.5 w-3.5" />
-					{saved ? t.noteSaved : t.save}
-				</Button>
+				<div className="flex items-center gap-2">
+					{hasContent && (
+						<Button onClick={handleCopyAll} size="sm" variant="outline">
+							{copied ? (
+								<Check className="mr-1.5 h-3.5 w-3.5" />
+							) : (
+								<Copy className="mr-1.5 h-3.5 w-3.5" />
+							)}
+							{copied ? t.soapCopied : t.soapCopy}
+						</Button>
+					)}
+					<Button
+						onClick={handleSave}
+						size="sm"
+						variant={saved ? "default" : "outline"}
+					>
+						<Save className="mr-1.5 h-3.5 w-3.5" />
+						{saved ? t.noteSaved : t.save}
+					</Button>
+				</div>
 			</div>
 
-			{/* Note sections */}
-			<div className="flex flex-col divide-y divide-border">
-				{sections.map((section) => (
-					<div className="px-4 py-4" key={section.key}>
-						<p className="mb-2 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
-							{section.label}
-						</p>
-						<textarea
-							className="w-full resize-none bg-transparent text-sm leading-relaxed placeholder:text-muted-foreground/50 focus:outline-none"
-							onChange={set(section.key)}
-							placeholder={section.placeholder}
-							rows={5}
-							value={notes[section.key] ?? ""}
-						/>
-					</div>
+			{/* Tab bar */}
+			<div className="flex items-end gap-0 overflow-x-auto border-border border-b bg-muted/30 px-2">
+				{tabs.map((tab) => (
+					<TabButton
+						active={activeTabId === tab.id}
+						closeable={tabs.length > 1}
+						key={tab.id}
+						onActivate={() => setActiveTabId(tab.id)}
+						onClose={() => handleCloseTab(tab.id)}
+						onRename={commitRename}
+						onStartRename={() => startRename(tab.id, tab.label)}
+						renameValue={renameValue}
+						renaming={renamingId === tab.id}
+						setRenameValue={setRenameValue}
+						stopRename={() => setRenamingId(null)}
+						tab={tab}
+					/>
 				))}
+
+				<button
+					className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+					onClick={handleAddTab}
+					title="Add tab"
+					type="button"
+				>
+					<Plus className="h-3.5 w-3.5" />
+				</button>
 			</div>
+
+			{/* Error banner */}
+			{refineError && (
+				<div className="bg-destructive/10 px-4 py-2 text-destructive text-xs">
+					{refineError}
+				</div>
+			)}
+
+			{/* Editor area */}
+			{refineLoading ? (
+				<div className="flex flex-1 items-center justify-center gap-2 text-muted-foreground text-sm">
+					<Loader2 className="h-4 w-4 animate-spin" />
+					{t.refining}
+				</div>
+			) : (
+				<div className="flex-1 overflow-y-auto p-4">
+					{activeTab && (
+						<RichEditor
+							className="min-h-full"
+							initialContent={activeTab.content}
+							key={activeTab.id}
+							onChange={handleContentChange}
+							placeholder={`${t.defaultNoteLabel}...`}
+						/>
+					)}
+				</div>
+			)}
+
+			{/* AI Refine bar */}
+			<div className="flex items-center gap-2 border-border border-t bg-muted/30 px-4 py-2">
+				<Sparkles className="h-4 w-4 shrink-0 text-muted-foreground" />
+				<input
+					className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/50"
+					disabled={refineLoading || !sessionId}
+					onChange={(e) => setRefinePrompt(e.target.value)}
+					onKeyDown={(e) => {
+						if (e.key === "Enter" && !e.shiftKey) {
+							e.preventDefault();
+							handleRefine();
+						}
+					}}
+					placeholder={t.refinePromptPlaceholder}
+					ref={promptRef}
+					value={refinePrompt}
+				/>
+				<Button
+					disabled={refineLoading || !sessionId || !refinePrompt.trim()}
+					onClick={handleRefine}
+					size="sm"
+					variant="ghost"
+				>
+					{refineLoading ? (
+						<Loader2 className="h-3.5 w-3.5 animate-spin" />
+					) : (
+						<Send className="h-3.5 w-3.5" />
+					)}
+				</Button>
+			</div>
+		</div>
+	);
+}
+
+function TabButton({
+	tab,
+	active,
+	closeable,
+	renaming,
+	renameValue,
+	setRenameValue,
+	onActivate,
+	onClose,
+	onStartRename,
+	onRename,
+	stopRename,
+}: {
+	active: boolean;
+	closeable: boolean;
+	onActivate: () => void;
+	onClose?: () => void;
+	onRename: () => void;
+	onStartRename: () => void;
+	renameValue: string;
+	renaming: boolean;
+	setRenameValue: (v: string) => void;
+	stopRename: () => void;
+	tab: NoteTab;
+}) {
+	return (
+		<div
+			className={`group relative flex items-center gap-1 border-b-2 px-3 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
+				active
+					? "border-foreground text-foreground bg-background"
+					: "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/50"
+			}`}
+			onClick={onActivate}
+			onDoubleClick={onStartRename}
+			onKeyDown={(e) => {
+				if (e.key === "Enter") {
+					onActivate();
+				}
+			}}
+			role="tab"
+		>
+			{renaming ? (
+				<input
+					autoFocus
+					className="w-20 bg-transparent text-xs outline-none border-b border-foreground"
+					onBlur={onRename}
+					onChange={(e) => setRenameValue(e.target.value)}
+					onKeyDown={(e) => {
+						if (e.key === "Enter") {
+							onRename();
+						}
+						if (e.key === "Escape") {
+							stopRename();
+						}
+					}}
+					value={renameValue}
+				/>
+			) : (
+				<span className="max-w-[120px] truncate">{tab.label}</span>
+			)}
+			{closeable && (
+				<button
+					className="ml-1 hidden rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground group-hover:inline-flex"
+					onClick={(e) => {
+						e.stopPropagation();
+						onClose?.();
+					}}
+					title="Close tab"
+					type="button"
+				>
+					<X className="h-3 w-3" />
+				</button>
+			)}
 		</div>
 	);
 }

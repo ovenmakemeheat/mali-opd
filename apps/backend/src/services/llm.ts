@@ -132,6 +132,43 @@ export async function answerChatWithLLM(
 	);
 }
 
+// ─── Refine Note ───────────────────────────────────────────────────────────────
+
+export async function refineNoteWithLLM(
+	session: ConsultationState,
+	kb: KnowledgeBase,
+	noteContent: string,
+	prompt: string,
+	llmLanguage: "th" | "en" = "th"
+): Promise<string> {
+	const langInstruction =
+		llmLanguage === "th" ? " Respond in Thai." : " Respond in English.";
+	const patientCtx = session.patient
+		? `Patient: ${session.patient.name}, ${session.patient.age ?? "?"} y/o ${session.patient.gender ?? ""}. History: ${session.patient.history.join(", ") || "none"}.`
+		: "Patient info unavailable.";
+
+	const system = `You are a clinical AI assistant helping a doctor refine their clinical notes during an OPD consultation.
+You have access to the session's knowledge base (symptoms, differentials, transcript, etc.).
+The doctor will give you their current note content and an instruction for how to refine it.
+Return ONLY the refined note text — no JSON, no markdown fences, no explanation. Just the improved note content.${langInstruction}`;
+
+	const response = await client.chat.completions.create({
+		model: MODEL,
+		messages: [
+			{ role: "system", content: system },
+			{
+				role: "user",
+				content: `${patientCtx}\n\n${buildKnowledgeBaseContext(kb)}\n\n=== CURRENT NOTE ===\n${noteContent || "(empty)"}\n\n=== INSTRUCTION ===\n${prompt}`,
+			},
+		],
+	});
+
+	return (
+		response.choices[0]?.message?.content?.trim() ??
+		"Unable to generate a response."
+	);
+}
+
 // ─── SOAP Summary ──────────────────────────────────────────────────────────────
 
 export interface SoapNote {

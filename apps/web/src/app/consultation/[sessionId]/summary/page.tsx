@@ -15,7 +15,7 @@ export default function PostVisitSummary() {
 			<div className="mx-auto flex max-w-4xl flex-col gap-6">
 				<Button
 					className="w-fit pl-0 mb-2"
-					onClick={() => router.push("/")}
+					onClick={() => router.push("/consultation" as Route)}
 					variant="ghost"
 				>
 					<ChevronLeft className="mr-2 h-4 w-4" /> Back to Dashboard
