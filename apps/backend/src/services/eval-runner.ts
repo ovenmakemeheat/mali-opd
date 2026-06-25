@@ -5,53 +5,16 @@ import type {
 	EvalStepResult,
 	EvalTestCase,
 } from "../eval/types";
-import type { AIResponse, ChecklistItem, PatientInfo } from "../schemas";
+import type { AIResponse, PatientInfo } from "../schemas";
 import { computeScores } from "./eval-scoring";
 import {
+	DEFAULT_CHECKLIST,
 	getKnowledgeBase,
 	ingestIntoKnowledgeBase,
 	initKnowledgeBase,
 	type KnowledgeBase,
 } from "./knowledge-base";
 import { processTranscriptionWithLLM } from "./llm";
-
-const DEFAULT_CHECKLIST: ChecklistItem[] = [
-	{
-		id: "c1",
-		question: "Location of the main symptom?",
-		category: "HPI",
-		status: "not_asked",
-		answer: null,
-	},
-	{
-		id: "c2",
-		question: "Duration of symptoms?",
-		category: "HPI",
-		status: "not_asked",
-		answer: null,
-	},
-	{
-		id: "c3",
-		question: "Associated red flag symptoms?",
-		category: "Safety",
-		status: "not_asked",
-		answer: null,
-	},
-	{
-		id: "c4",
-		question: "Relevant past medical history?",
-		category: "History",
-		status: "not_asked",
-		answer: null,
-	},
-	{
-		id: "c5",
-		question: "Current medications and allergies?",
-		category: "History",
-		status: "not_asked",
-		answer: null,
-	},
-];
 
 // In-memory eval sessions (separate from real sessions)
 const evalKbs = new Map<string, KnowledgeBase>();

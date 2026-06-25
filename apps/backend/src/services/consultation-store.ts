@@ -1,7 +1,6 @@
 import prisma from "@mali-opd/db";
 import type {
 	AIResponse,
-	ChecklistItem,
 	ConsultationState,
 	Evidence,
 	PatientInfo,
@@ -9,7 +8,9 @@ import type {
 	TranscriptionInput,
 } from "../schemas";
 import {
+	DEFAULT_CHECKLIST,
 	deleteKnowledgeBase,
+	ensureKnowledgeBase,
 	getKnowledgeBase,
 	ingestIntoKnowledgeBase,
 	initKnowledgeBase,
@@ -21,44 +22,6 @@ import {
 	processTranscriptionWithLLM,
 	refineNoteWithLLM,
 } from "./llm";
-
-const DEFAULT_CHECKLIST: ChecklistItem[] = [
-	{
-		id: "c1",
-		question: "Location of the main symptom?",
-		category: "HPI",
-		status: "not_asked",
-		answer: null,
-	},
-	{
-		id: "c2",
-		question: "Duration of symptoms?",
-		category: "HPI",
-		status: "not_asked",
-		answer: null,
-	},
-	{
-		id: "c3",
-		question: "Associated red flag symptoms?",
-		category: "Safety",
-		status: "not_asked",
-		answer: null,
-	},
-	{
-		id: "c4",
-		question: "Relevant past medical history?",
-		category: "History",
-		status: "not_asked",
-		answer: null,
-	},
-	{
-		id: "c5",
-		question: "Current medications and allergies?",
-		category: "History",
-		status: "not_asked",
-		answer: null,
-	},
-];
 
 // ─── Helpers ────────────────────────────────────────────────────────
 
@@ -277,25 +240,9 @@ export async function getSession(
 		return undefined;
 	}
 
-	// Ensure knowledge base is initialized for this session
-	if (!getKnowledgeBase(sessionId)) {
-		const state = dbSessionToState(session);
-		const kb = initKnowledgeBase(sessionId, state.checklist);
-		// Rehydrate KB from persisted state
-		kb.evidences = state.evidences;
-		kb.symptoms = state.symptoms;
-		kb.clinicalFacts = state.clinicalFacts;
-		kb.differentials = state.differentials;
-		for (const ev of state.evidences) {
-			kb.entries.push({
-				evidenceId: ev.id,
-				text: ev.text,
-				timestamp: ev.timestamp ?? new Date().toISOString(),
-			});
-		}
-	}
-
-	return dbSessionToState(session);
+	const state = dbSessionToState(session);
+	ensureKnowledgeBase(sessionId, state);
+	return state;
 }
 
 export async function deleteSession(sessionId: string): Promise<boolean> {
@@ -319,23 +266,8 @@ export async function processTranscription(
 		return null;
 	}
 
-	// Ensure KB is initialized
-	let kb = getKnowledgeBase(input.sessionId);
-	if (!kb) {
-		const state = dbSessionToState(session);
-		kb = initKnowledgeBase(input.sessionId, state.checklist);
-		kb.evidences = state.evidences;
-		kb.symptoms = state.symptoms;
-		kb.clinicalFacts = state.clinicalFacts;
-		kb.differentials = state.differentials;
-		for (const ev of state.evidences) {
-			kb.entries.push({
-				evidenceId: ev.id,
-				text: ev.text,
-				timestamp: ev.timestamp ?? new Date().toISOString(),
-			});
-		}
-	}
+	const state = dbSessionToState(session);
+	const kb = ensureKnowledgeBase(input.sessionId, state);
 
 	const now = new Date().toISOString();
 	const evidence: Evidence = {
@@ -412,25 +344,8 @@ export async function answerChat(
 		return null;
 	}
 
-	// Ensure KB
-	let kb = getKnowledgeBase(sessionId);
-	if (!kb) {
-		const state = dbSessionToState(session);
-		kb = initKnowledgeBase(sessionId, state.checklist);
-		kb.evidences = state.evidences;
-		kb.symptoms = state.symptoms;
-		kb.clinicalFacts = state.clinicalFacts;
-		kb.differentials = state.differentials;
-		for (const ev of state.evidences) {
-			kb.entries.push({
-				evidenceId: ev.id,
-				text: ev.text,
-				timestamp: ev.timestamp ?? new Date().toISOString(),
-			});
-		}
-	}
-
 	const state = dbSessionToState(session);
+	const kb = ensureKnowledgeBase(sessionId, state);
 	return answerChatWithLLM(state, kb, question);
 }
 
@@ -446,25 +361,8 @@ export async function generateSoap(
 		return null;
 	}
 
-	// Ensure KB
-	let kb = getKnowledgeBase(sessionId);
-	if (!kb) {
-		const state = dbSessionToState(session);
-		kb = initKnowledgeBase(sessionId, state.checklist);
-		kb.evidences = state.evidences;
-		kb.symptoms = state.symptoms;
-		kb.clinicalFacts = state.clinicalFacts;
-		kb.differentials = state.differentials;
-		for (const ev of state.evidences) {
-			kb.entries.push({
-				evidenceId: ev.id,
-				text: ev.text,
-				timestamp: ev.timestamp ?? new Date().toISOString(),
-			});
-		}
-	}
-
 	const state = dbSessionToState(session);
+	const kb = ensureKnowledgeBase(sessionId, state);
 	return generateSoapWithLLM(state, kb, llmLanguage);
 }
 
@@ -482,24 +380,7 @@ export async function refineNote(
 		return null;
 	}
 
-	// Ensure KB
-	let kb = getKnowledgeBase(sessionId);
-	if (!kb) {
-		const state = dbSessionToState(session);
-		kb = initKnowledgeBase(sessionId, state.checklist);
-		kb.evidences = state.evidences;
-		kb.symptoms = state.symptoms;
-		kb.clinicalFacts = state.clinicalFacts;
-		kb.differentials = state.differentials;
-		for (const ev of state.evidences) {
-			kb.entries.push({
-				evidenceId: ev.id,
-				text: ev.text,
-				timestamp: ev.timestamp ?? new Date().toISOString(),
-			});
-		}
-	}
-
 	const state = dbSessionToState(session);
+	const kb = ensureKnowledgeBase(sessionId, state);
 	return refineNoteWithLLM(state, kb, noteContent, prompt, llmLanguage);
 }

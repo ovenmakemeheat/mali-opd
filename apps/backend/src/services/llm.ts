@@ -1,5 +1,3 @@
-import { env } from "@mali-opd/env/backend";
-import { OpenAI } from "openai";
 import {
 	buildChatSystemPrompt,
 	buildChatUserPrompt,
@@ -15,13 +13,7 @@ import {
 } from "../prompts";
 import type { AIResponse, ConsultationState } from "../schemas";
 import type { KnowledgeBase } from "./knowledge-base";
-
-const client = new OpenAI({
-	baseURL: "https://openrouter.ai/api/v1",
-	apiKey: env.OPENROUTER_API_KEY,
-});
-
-const MODEL = env.PUBLIC_OPENROUTER_MODEL;
+import { client, MODEL } from "./llm-client";
 
 // ─── Transcription ────────────────────────────────────────────────────────────
 

@@ -1,10 +1,49 @@
 import type {
 	ChecklistItem,
 	ClinicalFact,
+	ConsultationState,
 	DifferentialDiagnosis,
 	Evidence,
 	Symptom,
 } from "../schemas";
+
+export const DEFAULT_CHECKLIST: ChecklistItem[] = [
+	{
+		id: "c1",
+		question: "Location of the main symptom?",
+		category: "HPI",
+		status: "not_asked",
+		answer: null,
+	},
+	{
+		id: "c2",
+		question: "Duration of symptoms?",
+		category: "HPI",
+		status: "not_asked",
+		answer: null,
+	},
+	{
+		id: "c3",
+		question: "Associated red flag symptoms?",
+		category: "Safety",
+		status: "not_asked",
+		answer: null,
+	},
+	{
+		id: "c4",
+		question: "Relevant past medical history?",
+		category: "History",
+		status: "not_asked",
+		answer: null,
+	},
+	{
+		id: "c5",
+		question: "Current medications and allergies?",
+		category: "History",
+		status: "not_asked",
+		answer: null,
+	},
+];
 
 export interface KnowledgeEntry {
 	evidenceId: string;
@@ -179,4 +218,27 @@ ${differentials}
 
 Checklist status:
 ${checklist}`;
+}
+
+export function ensureKnowledgeBase(
+	sessionId: string,
+	state: ConsultationState
+): KnowledgeBase {
+	const existing = knowledgeBases.get(sessionId);
+	if (existing) {
+		return existing;
+	}
+	const kb = initKnowledgeBase(sessionId, state.checklist);
+	kb.evidences = state.evidences;
+	kb.symptoms = state.symptoms;
+	kb.clinicalFacts = state.clinicalFacts;
+	kb.differentials = state.differentials;
+	for (const ev of state.evidences) {
+		kb.entries.push({
+			evidenceId: ev.id,
+			text: ev.text,
+			timestamp: ev.timestamp ?? new Date().toISOString(),
+		});
+	}
+	return kb;
 }
