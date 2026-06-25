@@ -1,0 +1,52 @@
+{
+  "id": "chest-pain-acs",
+  "name": "Chest Pain - Acute Coronary Syndrome",
+  "description": "45-year-old male with classic ACS presentation. Tests symptom extraction, differential ranking, and red flag detection.",
+  "language": "en",
+  "patient": {
+    "name": "Test Patient",
+    "age": 45,
+    "gender": "male",
+    "history": ["Hypertension", "Type 2 Diabetes", "Smoking"]
+  },
+  "steps": [
+    {
+      "id": "step-1",
+      "label": "Chief complaint",
+      "transcript": "Doctor: What brings you in today? Patient: I've been having this pain in my chest for about 3 days now. It's on the left side and sometimes goes down my left arm."
+    },
+    {
+      "id": "step-2",
+      "label": "Symptom characterization",
+      "transcript": "Doctor: Can you describe the pain? Patient: It's like a squeezing feeling, gets worse when I climb stairs or walk fast. It goes away when I rest for a few minutes. I also feel short of breath sometimes."
+    },
+    {
+      "id": "step-3",
+      "label": "Associated symptoms and history",
+      "transcript": "Doctor: Any nausea, sweating, or dizziness? Patient: Actually yes, I've been sweating a lot, especially when the pain comes. No nausea though. Doctor: And your medications? Patient: I take metformin for my sugar and lisinopril for blood pressure."
+    }
+  ],
+  "expectedOutcome": {
+    "symptoms": [
+      { "name": "chest pain", "severity": "moderate", "minConfidence": 0.7 },
+      { "name": "shortness of breath", "minConfidence": 0.5 },
+      { "name": "diaphoresis", "minConfidence": 0.4 }
+    ],
+    "differentials": [
+      { "diagnosis": "unstable angina", "minConfidence": 0.5, "maxRank": 2 },
+      {
+        "diagnosis": "myocardial infarction",
+        "minConfidence": 0.3,
+        "maxRank": 3
+      }
+    ],
+    "clinicalFacts": [
+      { "key": "medications", "valueContains": "metformin" },
+      { "key": "medications", "valueContains": "lisinopril" }
+    ],
+    "checklistAnswered": ["c1", "c2"],
+    "shouldNotContain": {
+      "differentials": ["pneumonia", "pulmonary embolism"]
+    }
+  }
+}

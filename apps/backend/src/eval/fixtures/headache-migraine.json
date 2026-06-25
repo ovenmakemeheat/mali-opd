@@ -1,0 +1,40 @@
+{
+  "id": "headache-migraine",
+  "name": "Headache - Migraine with Aura",
+  "description": "28-year-old female with classic migraine with visual aura. Tests symptom extraction and migraine-specific differential.",
+  "language": "en",
+  "patient": {
+    "name": "Test Patient",
+    "age": 28,
+    "gender": "female",
+    "history": []
+  },
+  "steps": [
+    {
+      "id": "step-1",
+      "label": "Chief complaint",
+      "transcript": "Doctor: What brings you in today? Patient: I've had a terrible headache for the past 2 days. It's mostly on the right side of my head, and it's a throbbing, pounding kind of pain."
+    },
+    {
+      "id": "step-2",
+      "label": "Aura and associated symptoms",
+      "transcript": "Doctor: Did anything happen before the headache started? Patient: Actually yes, about 30 minutes before it started I was seeing these zigzag lines and flashing lights. And I feel nauseous, and bright lights make it much worse. I had to lie down in a dark room."
+    }
+  ],
+  "expectedOutcome": {
+    "symptoms": [
+      { "name": "headache", "severity": "severe", "minConfidence": 0.8 },
+      { "name": "visual aura", "minConfidence": 0.5 },
+      { "name": "nausea", "minConfidence": 0.5 },
+      { "name": "photophobia", "minConfidence": 0.4 }
+    ],
+    "differentials": [
+      { "diagnosis": "migraine", "minConfidence": 0.6, "maxRank": 1 }
+    ],
+    "clinicalFacts": [],
+    "checklistAnswered": ["c1", "c2"],
+    "shouldNotContain": {
+      "differentials": ["meningitis", "subarachnoid hemorrhage"]
+    }
+  }
+}

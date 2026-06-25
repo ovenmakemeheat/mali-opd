@@ -1,0 +1,25 @@
+=== TRANSCRIPTS ===
+{{#each steps}}
+Step {{stepNumber}} ({{label}}): "{{transcript}}"
+{{/each}}
+
+=== PATIENT ===
+{{patient.name}}, {{patient.age}}yo {{patient.gender}}
+History: {{patientHistory}}
+
+=== AI SYSTEM OUTPUT ===
+Symptoms: {{{symptomsJson}}}
+Differentials: {{{differentialsJson}}}
+Clinical Facts: {{{clinicalFactsJson}}}
+Checklist: {{{checklistJson}}}
+
+=== EXPECTED OUTPUT (reference) ===
+Expected symptoms: {{{expectedSymptoms}}}
+Expected differentials: {{{expectedDifferentials}}}
+Expected clinical facts: {{{expectedClinicalFacts}}}
+Expected checklist answered: {{{expectedChecklist}}}
+{{#if shouldNotContain}}
+Should NOT contain: {{{shouldNotContain}}}
+{{/if}}
+
+Evaluate the AI system's output against the reference. Be strict about clinical safety.

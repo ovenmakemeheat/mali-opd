@@ -1,0 +1,42 @@
+{
+  "id": "abdominal-pain-appendicitis",
+  "name": "Abdominal Pain - Evolving to Appendicitis",
+  "description": "22-year-old male with periumbilical pain migrating to RLQ. Multi-step case where differential evolves.",
+  "language": "en",
+  "patient": {
+    "name": "Test Patient",
+    "age": 22,
+    "gender": "male",
+    "history": []
+  },
+  "steps": [
+    {
+      "id": "step-1",
+      "label": "Vague onset",
+      "transcript": "Doctor: What's going on? Patient: I started having some belly pain yesterday around my belly button area. I thought it was something I ate. I also feel a bit nauseous."
+    },
+    {
+      "id": "step-2",
+      "label": "Pain migration",
+      "transcript": "Doctor: Has the pain changed at all? Patient: Actually, since this morning it moved to the right side, down low. It's getting worse and it hurts more when I walk or cough."
+    },
+    {
+      "id": "step-3",
+      "label": "Systemic symptoms",
+      "transcript": "Doctor: Any fever? Loss of appetite? Patient: I had a low fever last night, maybe 38. I haven't wanted to eat anything at all since yesterday. And I feel like I might throw up."
+    }
+  ],
+  "expectedOutcome": {
+    "symptoms": [
+      { "name": "abdominal pain", "minConfidence": 0.7 },
+      { "name": "nausea", "minConfidence": 0.5 },
+      { "name": "fever", "minConfidence": 0.5 },
+      { "name": "anorexia", "minConfidence": 0.3 }
+    ],
+    "differentials": [
+      { "diagnosis": "appendicitis", "minConfidence": 0.5, "maxRank": 2 }
+    ],
+    "clinicalFacts": [{ "key": "temperature", "valueContains": "38" }],
+    "checklistAnswered": ["c1", "c2", "c3"]
+  }
+}

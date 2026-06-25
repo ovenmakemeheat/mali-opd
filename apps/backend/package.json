@@ -16,6 +16,7 @@
     "@mali-opd/db": "workspace:*",
     "@mali-opd/env": "workspace:*",
     "dotenv": "catalog:",
+    "handlebars": "^4.7.9",
     "hono": "^4.10.7",
     "openai": "^6.37.0",
     "zod": "catalog:"

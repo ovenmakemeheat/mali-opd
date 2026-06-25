@@ -64,8 +64,12 @@ Hono app with OpenAPIHono, basePath `/v1`. Routes:
 | POST | `/sessions/:id/transcribe` | Process transcript chunk through LLM |
 | POST | `/sessions/:id/chat` | Chat Q&A |
 | POST | `/sessions/:id/soap` | Generate SOAP note |
+| POST | `/sessions/:id/refine` | AI-refine a clinical note |
 | GET | `/sessions/:id/knowledge` | Get knowledge base |
 | POST | `/transcribe-audio` | Whisper STT via OpenRouter |
+| GET | `/eval/test-cases` | List eval test cases |
+| POST | `/eval/run/:testCaseId` | Run eval for a test case |
+| GET | `/eval/results` | List eval results |
 
 Auth is handled via Better Auth at `/v1/auth/*` (mounted on the raw Hono app, not OpenAPIHono).
 
@@ -87,6 +91,7 @@ Next.js App Router with `typedRoutes: true` and React Compiler enabled.
 - `/consultation/[sessionId]/soap` — SOAP note view
 - `/consultation/[sessionId]/summary` — Post-visit summary
 - `/login` — Auth page
+- `/eval` — LLM evaluation dashboard (dev tool)
 
 **State management** — Zustand stores:
 - `store/consultation.ts` — session lifecycle, STT recording, AI response merging, transcript segments
@@ -98,6 +103,8 @@ Next.js App Router with `typedRoutes: true` and React Compiler enabled.
 - `consultation.ts` — raw HTTP calls to the Hono backend via `ApiClient`
 - `stt.ts` — `startWhisperRecording` and `startHybridRecording` (browser MediaRecorder → backend Whisper)
 - `mock.ts` — fully offline mock data for UI development
+
+**Consultation layout**: `consultation-layout.tsx` is the shared shell for the active consultation view — renders the tab bar (Mali / Notes / KB / Settings), transcript panel (`MessageDrawer`), clinical panels, and chat drawer. Used by `/consultation/[sessionId]` page.
 
 **UI flow**:
 1. Dashboard → select patient → `startSession()` → creates backend session → navigates to `/consultation/:sessionId`
@@ -151,6 +158,7 @@ BETTER_AUTH_SECRET=...                 # 32+ char random secret
 - **Packages import path**: Use `@mali-opd/env/web` or `@mali-opd/env/backend` — not the package root.
 - **No barrel files**: Import directly from specific modules, not re-export indexes.
 - **`apps/web/src/app/backup/`**: Legacy backup pages — do not modify or use as reference.
+- **Eval system**: `apps/backend/src/eval/` contains test case fixtures (JSON) and types. `services/eval-runner.ts` + `services/eval-scoring.ts` + `services/llm-judge.ts` run LLM evaluation pipelines. Frontend at `/eval` visualizes results. Test cases define multi-step transcript scenarios with expected symptoms, differentials, and facts.
 - **`apps/backend/api/index.js`**: Compiled bundle for Vercel deployment — never edit or lint-fix directly.
 - **Pre-commit hook**: Husky + lint-staged runs `ultracite fix` on staged files automatically.
 - **All consultation-store functions are async** (Prisma-backed, return Promises).
@@ -159,7 +167,7 @@ BETTER_AUTH_SECRET=...                 # 32+ char random secret
 
 # Ultracite Code Standards
 
-This project uses **Ultracite** (Biome-based) for formatting and linting. Run `bun x ultracite fix` before committing.
+This project uses **Ultracite** (Biome-based) for formatting and linting. Run `bun x ultracite fix` before committing. Indent style is **tabs** (not spaces). Double quotes for strings.
 
 ## Key Rules
 

@@ -51,6 +51,7 @@ import {
 	Underline,
 	Undo,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -134,7 +135,7 @@ export function RichEditor({
 				<div className="relative flex-1 overflow-y-auto">
 					<RichTextPlugin
 						contentEditable={
-							<ContentEditable className="min-h-[200px] px-4 py-3 text-sm leading-relaxed focus:outline-none" />
+							<ContentEditable className="min-h-50 px-4 py-3 text-sm leading-relaxed focus:outline-none" />
 						}
 						ErrorBoundary={LexicalErrorBoundary}
 						placeholder={
@@ -161,6 +162,191 @@ export function RichEditor({
 	);
 }
 
+// ─── Shared toolbar primitives ──────────────────────────────────────
+
+function ToolbarButton({
+	active,
+	onClick,
+	title,
+	children,
+}: {
+	active?: boolean;
+	children: ReactNode;
+	onClick: () => void;
+	title: string;
+}) {
+	return (
+		<button
+			className={cn(
+				"inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-muted",
+				active && "bg-muted text-foreground"
+			)}
+			onClick={onClick}
+			title={title}
+			type="button"
+		>
+			{children}
+		</button>
+	);
+}
+
+function ToolbarDivider() {
+	return <div className="mx-1 h-5 w-px bg-border" />;
+}
+
+function DropdownPopover({
+	open,
+	onClose,
+	trigger,
+	children,
+}: {
+	children: ReactNode;
+	onClose: () => void;
+	open: boolean;
+	trigger: ReactNode;
+}) {
+	return (
+		<div className="relative">
+			{trigger}
+			{open && (
+				<>
+					<div
+						className="fixed inset-0 z-40"
+						onClick={onClose}
+						role="presentation"
+					/>
+					<div className="absolute left-0 top-full z-50 mt-1 rounded-md border border-border bg-popover p-1 shadow-md">
+						{children}
+					</div>
+				</>
+			)}
+		</div>
+	);
+}
+
+// ─── Toolbar sub-sections ───────────────────────────────────────────
+
+function FontSizeDropdown({
+	fontSize,
+	onApply,
+}: {
+	fontSize: string;
+	onApply: (size: string) => void;
+}) {
+	const [open, setOpen] = useState(false);
+
+	return (
+		<DropdownPopover
+			onClose={() => setOpen(false)}
+			open={open}
+			trigger={
+				<button
+					className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs transition-colors hover:bg-muted"
+					onClick={() => setOpen(!open)}
+					title="Font size"
+					type="button"
+				>
+					<Type className="h-3 w-3" />
+					<span className="min-w-7 text-center">
+						{Number.parseInt(fontSize, 10)}
+					</span>
+					<ChevronDown className="h-3 w-3" />
+				</button>
+			}
+		>
+			<div className="flex flex-col">
+				{FONT_SIZES.map((size) => (
+					<button
+						className={cn(
+							"rounded px-3 py-1 text-left text-xs transition-colors hover:bg-muted",
+							fontSize === size && "bg-muted font-medium"
+						)}
+						key={size}
+						onClick={() => {
+							onApply(size);
+							setOpen(false);
+						}}
+						type="button"
+					>
+						{Number.parseInt(size, 10)}px
+					</button>
+				))}
+			</div>
+		</DropdownPopover>
+	);
+}
+
+function ColorSwatchDropdown({
+	icon,
+	title,
+	colors,
+	onApply,
+	onReset,
+	gridCols = "grid-cols-5",
+	round = true,
+}: {
+	colors: Array<{ label: string; value: string }>;
+	gridCols?: string;
+	icon: ReactNode;
+	onApply: (color: string) => void;
+	onReset: () => void;
+	round?: boolean;
+	title: string;
+}) {
+	const [open, setOpen] = useState(false);
+
+	const handle = (fn: () => void) => {
+		fn();
+		setOpen(false);
+	};
+
+	return (
+		<DropdownPopover
+			onClose={() => setOpen(false)}
+			open={open}
+			trigger={
+				<button
+					className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-muted"
+					onClick={() => setOpen(!open)}
+					title={title}
+					type="button"
+				>
+					{icon}
+				</button>
+			}
+		>
+			<div className={cn("grid gap-1 p-1", gridCols)}>
+				{colors.map((c) => (
+					<button
+						className={cn(
+							"h-5 w-5 border border-border transition-transform hover:scale-110",
+							round ? "rounded-full" : "rounded"
+						)}
+						key={c.value}
+						onClick={() => handle(() => onApply(c.value))}
+						style={{ backgroundColor: c.value }}
+						title={c.label}
+						type="button"
+					/>
+				))}
+				<button
+					className={cn(
+						"flex h-5 w-5 items-center justify-center border border-border text-[8px] transition-transform hover:scale-110",
+						round ? "rounded-full" : "rounded"
+					)}
+					onClick={() => handle(onReset)}
+					title={round ? "Reset color" : "Remove highlight"}
+					type="button"
+				>
+					&times;
+				</button>
+			</div>
+		</DropdownPopover>
+	);
+}
+
+// ─── Main toolbar ───────────────────────────────────────────────────
+
 function ToolbarPlugin() {
 	const [editor] = useLexicalComposerContext();
 	const [isBold, setIsBold] = useState(false);
@@ -168,9 +354,6 @@ function ToolbarPlugin() {
 	const [isUnderline, setIsUnderline] = useState(false);
 	const [isStrikethrough, setIsStrikethrough] = useState(false);
 	const [fontSize, setFontSize] = useState("16px");
-	const [fontSizeOpen, setFontSizeOpen] = useState(false);
-	const [colorOpen, setColorOpen] = useState(false);
-	const [highlightOpen, setHighlightOpen] = useState(false);
 
 	const updateToolbar = useCallback(() => {
 		const selection = $getSelection();
@@ -179,20 +362,15 @@ function ToolbarPlugin() {
 			setIsItalic(selection.hasFormat("italic"));
 			setIsUnderline(selection.hasFormat("underline"));
 			setIsStrikethrough(selection.hasFormat("strikethrough"));
-			const size = $getSelectionStyleValueForProperty(
-				selection,
-				"font-size",
-				"16px"
+			setFontSize(
+				$getSelectionStyleValueForProperty(selection, "font-size", "16px")
 			);
-			setFontSize(size);
 		}
 	}, []);
 
 	useEffect(() => {
 		return editor.registerUpdateListener(({ editorState }) => {
-			editorState.read(() => {
-				updateToolbar();
-			});
+			editorState.read(() => updateToolbar());
 		});
 	}, [editor, updateToolbar]);
 
@@ -200,34 +378,13 @@ function ToolbarPlugin() {
 		editor.dispatchCommand(FORMAT_TEXT_COMMAND, format);
 	};
 
-	const applyFontSize = (size: string) => {
+	const patchStyle = (property: string, value: string) => {
 		editor.update(() => {
 			const selection = $getSelection();
 			if ($isRangeSelection(selection)) {
-				$patchStyleText(selection, { "font-size": size });
+				$patchStyleText(selection, { [property]: value });
 			}
 		});
-		setFontSizeOpen(false);
-	};
-
-	const applyTextColor = (color: string) => {
-		editor.update(() => {
-			const selection = $getSelection();
-			if ($isRangeSelection(selection)) {
-				$patchStyleText(selection, { color });
-			}
-		});
-		setColorOpen(false);
-	};
-
-	const applyHighlight = (color: string | null) => {
-		editor.update(() => {
-			const selection = $getSelection();
-			if ($isRangeSelection(selection)) {
-				$patchStyleText(selection, { "background-color": color ?? "" });
-			}
-		});
-		setHighlightOpen(false);
 	};
 
 	const formatHeading = (tag: "h1" | "h2" | "h3") => {
@@ -257,45 +414,10 @@ function ToolbarPlugin() {
 
 			<ToolbarDivider />
 
-			{/* Font size */}
-			<div className="relative">
-				<button
-					className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs transition-colors hover:bg-muted"
-					onClick={() => setFontSizeOpen(!fontSizeOpen)}
-					title="Font size"
-					type="button"
-				>
-					<Type className="h-3 w-3" />
-					<span className="min-w-[28px] text-center">
-						{Number.parseInt(fontSize, 10)}
-					</span>
-					<ChevronDown className="h-3 w-3" />
-				</button>
-				{fontSizeOpen && (
-					<>
-						<div
-							className="fixed inset-0 z-40"
-							onClick={() => setFontSizeOpen(false)}
-							role="presentation"
-						/>
-						<div className="absolute left-0 top-full z-50 mt-1 flex flex-col rounded-md border border-border bg-popover p-1 shadow-md">
-							{FONT_SIZES.map((size) => (
-								<button
-									className={cn(
-										"rounded px-3 py-1 text-left text-xs transition-colors hover:bg-muted",
-										fontSize === size && "bg-muted font-medium"
-									)}
-									key={size}
-									onClick={() => applyFontSize(size)}
-									type="button"
-								>
-									{Number.parseInt(size, 10)}px
-								</button>
-							))}
-						</div>
-					</>
-				)}
-			</div>
+			<FontSizeDropdown
+				fontSize={fontSize}
+				onApply={(size) => patchStyle("font-size", size)}
+			/>
 
 			<ToolbarDivider />
 
@@ -345,89 +467,30 @@ function ToolbarPlugin() {
 			<ToolbarDivider />
 
 			{/* Text color */}
-			<div className="relative">
-				<button
-					className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-muted"
-					onClick={() => setColorOpen(!colorOpen)}
-					title="Text color"
-					type="button"
-				>
+			<ColorSwatchDropdown
+				colors={TEXT_COLORS.map((c) => ({ label: c, value: c }))}
+				gridCols="grid-cols-5"
+				icon={
 					<div className="flex flex-col items-center gap-0.5">
 						<Type className="h-3 w-3" />
 						<div className="h-0.5 w-3 rounded-full bg-foreground" />
 					</div>
-				</button>
-				{colorOpen && (
-					<>
-						<div
-							className="fixed inset-0 z-40"
-							onClick={() => setColorOpen(false)}
-							role="presentation"
-						/>
-						<div className="absolute left-0 top-full z-50 mt-1 grid grid-cols-5 gap-1 rounded-md border border-border bg-popover p-2 shadow-md">
-							{TEXT_COLORS.map((color) => (
-								<button
-									className="h-5 w-5 rounded-full border border-border transition-transform hover:scale-110"
-									key={color}
-									onClick={() => applyTextColor(color)}
-									style={{ backgroundColor: color }}
-									title={color}
-									type="button"
-								/>
-							))}
-							<button
-								className="flex h-5 w-5 items-center justify-center rounded-full border border-border text-[8px] transition-transform hover:scale-110"
-								onClick={() => applyTextColor("")}
-								title="Reset color"
-								type="button"
-							>
-								&times;
-							</button>
-						</div>
-					</>
-				)}
-			</div>
+				}
+				onApply={(color) => patchStyle("color", color)}
+				onReset={() => patchStyle("color", "")}
+				title="Text color"
+			/>
 
 			{/* Highlight */}
-			<div className="relative">
-				<button
-					className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-muted"
-					onClick={() => setHighlightOpen(!highlightOpen)}
-					title="Highlight"
-					type="button"
-				>
-					<Highlighter className="h-3.5 w-3.5" />
-				</button>
-				{highlightOpen && (
-					<>
-						<div
-							className="fixed inset-0 z-40"
-							onClick={() => setHighlightOpen(false)}
-							role="presentation"
-						/>
-						<div className="absolute left-0 top-full z-50 mt-1 grid grid-cols-3 gap-1 rounded-md border border-border bg-popover p-2 shadow-md">
-							{HIGHLIGHT_COLORS.map((c) => (
-								<button
-									className="h-5 w-5 rounded border border-border transition-transform hover:scale-110"
-									key={c.value}
-									onClick={() => applyHighlight(c.value)}
-									style={{ backgroundColor: c.value }}
-									title={c.label}
-									type="button"
-								/>
-							))}
-							<button
-								className="flex h-5 w-5 items-center justify-center rounded border border-border text-[8px] transition-transform hover:scale-110"
-								onClick={() => applyHighlight(null)}
-								title="Remove highlight"
-								type="button"
-							>
-								&times;
-							</button>
-						</div>
-					</>
-				)}
-			</div>
+			<ColorSwatchDropdown
+				colors={HIGHLIGHT_COLORS}
+				gridCols="grid-cols-3"
+				icon={<Highlighter className="h-3.5 w-3.5" />}
+				onApply={(color) => patchStyle("background-color", color)}
+				onReset={() => patchStyle("background-color", "")}
+				round={false}
+				title="Highlight"
+			/>
 
 			<ToolbarDivider />
 
@@ -474,35 +537,7 @@ function ToolbarPlugin() {
 	);
 }
 
-function ToolbarButton({
-	active,
-	onClick,
-	title,
-	children,
-}: {
-	active?: boolean;
-	children: React.ReactNode;
-	onClick: () => void;
-	title: string;
-}) {
-	return (
-		<button
-			className={cn(
-				"inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-muted",
-				active && "bg-muted text-foreground"
-			)}
-			onClick={onClick}
-			title={title}
-			type="button"
-		>
-			{children}
-		</button>
-	);
-}
-
-function ToolbarDivider() {
-	return <div className="mx-1 h-5 w-px bg-border" />;
-}
+// ─── Initial content plugin ─────────────────────────────────────────
 
 function InitialContentPlugin({ text }: { text: string }) {
 	const [editor] = useLexicalComposerContext();
@@ -517,8 +552,7 @@ function InitialContentPlugin({ text }: { text: string }) {
 				return;
 			}
 			root.clear();
-			const lines = text.split("\n");
-			for (const line of lines) {
+			for (const line of text.split("\n")) {
 				const paragraph = $createParagraphNode();
 				if (line) {
 					paragraph.append($createTextNode(line));

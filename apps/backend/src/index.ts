@@ -7,6 +7,7 @@ import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { audioRouter } from "./routes/audio";
 import { authRouter } from "./routes/auth";
+import { evalRouter } from "./routes/eval";
 import { healthRouter } from "./routes/health";
 import { patientsRouter } from "./routes/patients";
 import { sessionsRouter } from "./routes/sessions";
@@ -39,6 +40,7 @@ api.route("/health", healthRouter);
 api.route("/patients", patientsRouter);
 api.route("/sessions", sessionsRouter);
 api.route("/transcribe-audio", audioRouter);
+api.route("/eval", evalRouter);
 
 // OpenAPI Spec — merge Hono routes + Better Auth schema
 const TAG_DEFINITIONS = [
