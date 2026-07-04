@@ -1,4 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import type { AuthVariables } from "../middleware/auth";
 import { PatientInfoSchema } from "../schemas";
 import {
 	addPatient,
@@ -8,7 +9,7 @@ import {
 	updatePatient,
 } from "../services/consultation-store";
 
-export const patientsRouter = new OpenAPIHono();
+export const patientsRouter = new OpenAPIHono<{ Variables: AuthVariables }>();
 
 // ─── List Patients ──────────────────────────────────────────────────
 patientsRouter.openapi(
@@ -31,7 +32,7 @@ patientsRouter.openapi(
 			},
 		},
 	}),
-	async (c) => c.json(await listPatients())
+	async (c) => c.json(await listPatients(c.get("userId")))
 );
 
 // ─── Get Patient ────────────────────────────────────────────────────
@@ -59,7 +60,7 @@ patientsRouter.openapi(
 	}),
 	async (c) => {
 		const { patientId } = c.req.valid("param");
-		const patient = await getPatient(patientId);
+		const patient = await getPatient(c.get("userId"), patientId);
 		if (!patient) {
 			return c.json({ error: "Patient not found" }, 404);
 		}
@@ -120,7 +121,7 @@ patientsRouter.openapi(
 	}),
 	async (c) => {
 		const body = c.req.valid("json");
-		const patient = await addPatient({
+		const patient = await addPatient(c.get("userId"), {
 			name: body.name,
 			age: body.age ?? null,
 			gender: body.gender ?? null,
@@ -188,7 +189,7 @@ patientsRouter.openapi(
 	async (c) => {
 		const { patientId } = c.req.valid("param");
 		const body = c.req.valid("json");
-		const patient = await updatePatient(patientId, body);
+		const patient = await updatePatient(c.get("userId"), patientId, body);
 		if (!patient) {
 			return c.json({ error: "Patient not found" }, 404);
 		}
@@ -225,7 +226,7 @@ patientsRouter.openapi(
 	}),
 	async (c) => {
 		const { patientId } = c.req.valid("param");
-		const deleted = await deletePatient(patientId);
+		const deleted = await deletePatient(c.get("userId"), patientId);
 		if (!deleted) {
 			return c.json({ error: "Patient not found" }, 404);
 		}

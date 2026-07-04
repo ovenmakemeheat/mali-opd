@@ -12,6 +12,20 @@ Model assignment: the top-level orchestrator session runs on **Fable** and stays
 
 For non-trivial multi-step tasks: state the goal and key files/specs involved, delegate to the agents above as appropriate (defaulting to `deep-reasoner` for anything not purely mechanical), show a short plan before executing, then implement.
 
+## Test-Driven Development
+
+For pure logic and services — anything in `store/merge.ts`-style state mergers, `prompts/parse-utils.ts`, `prompts/schemas.ts`, `services/knowledge-base.ts`, and similar deterministic modules with no LLM/network/DOM dependency — TDD is mandatory:
+
+1. Write a failing test first (`bun run test` red) that captures the behavior or bug.
+2. Write the minimum code to make it pass (green).
+3. Refactor with tests green throughout.
+
+For LLM-calling code, prompt templates, UI components, and glue/orchestration code, a test is still required for new logic or bugfixes, but it may be written alongside or immediately after the implementation rather than strictly before — non-determinism and integration surface make strict red-green impractical there. Never skip the test entirely; use judgment only on ordering.
+
+Co-locate tests in a sibling `__tests__/` folder next to the source file (e.g. `src/prompts/__tests__/builders.test.ts`), matching the existing convention. Run `bun run test` before considering any task involving logic changes complete — this also runs in the pre-commit hook.
+
+**Always use `bun run test`, not `bun test`.** The test command is `bun run test` → `turbo test` → each app's `vitest run` (scoped to `src/**/*.test.ts`, with `vi.mock` and per-app `.env` loading). `bun test` invokes Bun's *separate native* runner, which ignores the vitest config and mocks and loads only the root env — so backend tests that transitively import `@mali-opd/env` fail env validation (`DATABASE_URL`/`BETTER_AUTH_SECRET`/`CORS_ORIGIN` undefined). This is a Bun quirk (`test` is a built-in subcommand and can't be rebound to the script), not a broken test.
+
 ## Commands
 
 ```bash

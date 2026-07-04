@@ -1,4 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import type { AuthVariables } from "../middleware/auth";
 import {
 	AIResponseSchema,
 	ChatInputSchema,
@@ -23,7 +24,7 @@ import {
 } from "../services/consultation-store";
 import { getKnowledgeBase } from "../services/knowledge-base";
 
-export const sessionsRouter = new OpenAPIHono();
+export const sessionsRouter = new OpenAPIHono<{ Variables: AuthVariables }>();
 
 // ─── List Sessions ──────────────────────────────────────────────────
 sessionsRouter.openapi(
@@ -55,7 +56,7 @@ sessionsRouter.openapi(
 			},
 		},
 	}),
-	async (c) => c.json(await listSessions())
+	async (c) => c.json(await listSessions(c.get("userId")))
 );
 
 // ─── Create Session ──────────────────────────────────────────────────
@@ -98,7 +99,7 @@ sessionsRouter.openapi(
 	}),
 	async (c) => {
 		const body = c.req.valid("json");
-		const session = await createSession(body);
+		const session = await createSession(c.get("userId"), body);
 		return c.json({ sessionId: session.sessionId, status: "created" });
 	}
 );
@@ -131,7 +132,7 @@ sessionsRouter.openapi(
 	}),
 	async (c) => {
 		const { sessionId } = c.req.valid("param");
-		const session = await getSession(sessionId);
+		const session = await getSession(c.get("userId"), sessionId);
 		if (!session) {
 			return c.json({ error: "Session not found" }, 404);
 		}
@@ -174,7 +175,7 @@ sessionsRouter.openapi(
 	}),
 	async (c) => {
 		const { sessionId } = c.req.valid("param");
-		const deleted = await deleteSession(sessionId);
+		const deleted = await deleteSession(c.get("userId"), sessionId);
 		if (!deleted) {
 			return c.json({ error: "Session not found" }, 404);
 		}
@@ -234,7 +235,10 @@ Results are merged into the session state incrementally (not replaced).`,
 		const { sessionId } = c.req.valid("param");
 		const body = c.req.valid("json");
 		try {
-			const response = await processTranscription({ ...body, sessionId });
+			const response = await processTranscription(c.get("userId"), {
+				...body,
+				sessionId,
+			});
 			if (!response) {
 				return c.json({ error: "Session not found" }, 404);
 			}
@@ -297,7 +301,11 @@ sessionsRouter.openapi(
 		const { sessionId } = c.req.valid("param");
 		const body = c.req.valid("json");
 		try {
-			const answer = await answerChat(sessionId, body.question);
+			const answer = await answerChat(
+				c.get("userId"),
+				sessionId,
+				body.question
+			);
 			if (answer === null) {
 				return c.json({ error: "Session not found" }, 404);
 			}
@@ -337,7 +345,7 @@ sessionsRouter.openapi(
 	async (c) => {
 		const { sessionId } = c.req.valid("param");
 		// Ensure session is loaded (which initializes KB from DB if needed)
-		const session = await getSession(sessionId);
+		const session = await getSession(c.get("userId"), sessionId);
 		if (!session) {
 			return c.json({ error: "Session not found" }, 404);
 		}
@@ -389,7 +397,7 @@ The LLM synthesizes all collected evidences, symptoms, clinical facts, and diffe
 		const body = c.req.valid("json") || {};
 		const llmLanguage = body.llmLanguage ?? "th";
 		try {
-			const soap = await generateSoap(sessionId, llmLanguage);
+			const soap = await generateSoap(c.get("userId"), sessionId, llmLanguage);
 			if (!soap) {
 				return c.json({ error: "Session not found" }, 404);
 			}
@@ -444,6 +452,7 @@ sessionsRouter.openapi(
 		const llmLanguage = body.llmLanguage ?? "th";
 		try {
 			const result = await refineNote(
+				c.get("userId"),
 				sessionId,
 				body.noteContent,
 				body.prompt,

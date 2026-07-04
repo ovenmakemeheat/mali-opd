@@ -35,6 +35,7 @@ export function startWhisperRecording(callbacks: {
 					{
 						method: "POST",
 						body: form,
+						credentials: "include",
 					}
 				);
 				if (!res.ok) {
@@ -154,6 +155,7 @@ export function startHybridRecording(callbacks: {
 					{
 						method: "POST",
 						body: form,
+						credentials: "include",
 					}
 				);
 				callbacks.onInterim("");

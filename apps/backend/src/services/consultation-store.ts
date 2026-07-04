@@ -98,27 +98,35 @@ function dbSessionToState(s: {
 
 // ─── Patient CRUD ───────────────────────────────────────────────────
 
-export async function listPatients(): Promise<PatientInfo[]> {
+export async function listPatients(userId: string): Promise<PatientInfo[]> {
 	const patients = await prisma.patient.findMany({
+		where: { userId },
 		orderBy: { updatedAt: "desc" },
 	});
 	return patients.map(dbPatientToApi);
 }
 
-export async function getPatient(id: string): Promise<PatientInfo | undefined> {
-	const p = await prisma.patient.findUnique({ where: { id } });
+export async function getPatient(
+	userId: string,
+	id: string
+): Promise<PatientInfo | undefined> {
+	const p = await prisma.patient.findFirst({ where: { id, userId } });
 	return p ? dbPatientToApi(p) : undefined;
 }
 
-export async function addPatient(input: {
-	name: string;
-	age: number | null;
-	gender: "male" | "female" | "other" | null;
-	history: string[];
-	vitals?: PatientInfo["vitals"];
-}): Promise<PatientInfo> {
+export async function addPatient(
+	userId: string,
+	input: {
+		name: string;
+		age: number | null;
+		gender: "male" | "female" | "other" | null;
+		history: string[];
+		vitals?: PatientInfo["vitals"];
+	}
+): Promise<PatientInfo> {
 	const p = await prisma.patient.create({
 		data: {
+			userId,
 			name: input.name,
 			age: input.age,
 			gender: input.gender,
@@ -130,50 +138,52 @@ export async function addPatient(input: {
 }
 
 export async function updatePatient(
+	userId: string,
 	id: string,
 	updates: Partial<Omit<PatientInfo, "id">>
 ): Promise<PatientInfo | null> {
-	try {
-		const p = await prisma.patient.update({
-			where: { id },
-			data: {
-				...(updates.name !== undefined && { name: updates.name }),
-				...(updates.age !== undefined && { age: updates.age }),
-				...(updates.gender !== undefined && { gender: updates.gender }),
-				...(updates.history !== undefined && { history: updates.history }),
-				...(updates.vitals !== undefined && {
-					vitals: updates.vitals ?? undefined,
-				}),
-				...(updates.chiefComplaint !== undefined && {
-					chiefComplaint: updates.chiefComplaint,
-				}),
-				...(updates.shortNote !== undefined && {
-					shortNote: updates.shortNote,
-				}),
-				...(updates.lastVisit !== undefined && {
-					lastVisit: updates.lastVisit,
-				}),
-				...(updates.status !== undefined && { status: updates.status }),
-			},
-		});
-		return dbPatientToApi(p);
-	} catch {
+	// Scope the write to the owner: updateMany returns count 0 (not a throw)
+	// when the row belongs to another user, so we can 404 without leaking.
+	const { count } = await prisma.patient.updateMany({
+		where: { id, userId },
+		data: {
+			...(updates.name !== undefined && { name: updates.name }),
+			...(updates.age !== undefined && { age: updates.age }),
+			...(updates.gender !== undefined && { gender: updates.gender }),
+			...(updates.history !== undefined && { history: updates.history }),
+			...(updates.vitals !== undefined && {
+				vitals: updates.vitals ?? undefined,
+			}),
+			...(updates.chiefComplaint !== undefined && {
+				chiefComplaint: updates.chiefComplaint,
+			}),
+			...(updates.shortNote !== undefined && {
+				shortNote: updates.shortNote,
+			}),
+			...(updates.lastVisit !== undefined && {
+				lastVisit: updates.lastVisit,
+			}),
+			...(updates.status !== undefined && { status: updates.status }),
+		},
+	});
+	if (count === 0) {
 		return null;
 	}
+	const p = await prisma.patient.findUnique({ where: { id } });
+	return p ? dbPatientToApi(p) : null;
 }
 
-export async function deletePatient(id: string): Promise<boolean> {
-	try {
-		await prisma.patient.delete({ where: { id } });
-		return true;
-	} catch {
-		return false;
-	}
+export async function deletePatient(
+	userId: string,
+	id: string
+): Promise<boolean> {
+	const { count } = await prisma.patient.deleteMany({ where: { id, userId } });
+	return count > 0;
 }
 
 // ─── Session CRUD ───────────────────────────────────────────────────
 
-export async function listSessions(): Promise<
+export async function listSessions(userId: string): Promise<
 	Array<{
 		sessionId: string;
 		patientName: string | null;
@@ -183,6 +193,7 @@ export async function listSessions(): Promise<
 	}>
 > {
 	const sessions = await prisma.consultationSession.findMany({
+		where: { userId },
 		include: { patient: true },
 		orderBy: { updatedAt: "desc" },
 	});
@@ -196,16 +207,21 @@ export async function listSessions(): Promise<
 }
 
 export async function createSession(
+	userId: string,
 	input: SessionCreate
 ): Promise<ConsultationState> {
-	// Find or create the patient
-	let patient = await prisma.patient.findUnique({
-		where: { id: input.patientId },
-	});
+	// Find or create the patient — scoped to this user so a session can never
+	// attach to another user's patient record.
+	let patient = input.patientId
+		? await prisma.patient.findFirst({
+				where: { id: input.patientId, userId },
+			})
+		: null;
 	if (!patient) {
 		patient = await prisma.patient.create({
 			data: {
 				id: input.patientId || undefined,
+				userId,
 				name: input.patientName,
 				age: input.age ?? null,
 				gender: input.gender ?? null,
@@ -216,6 +232,7 @@ export async function createSession(
 
 	const session = await prisma.consultationSession.create({
 		data: {
+			userId,
 			patientId: patient.id,
 			checklist: DEFAULT_CHECKLIST,
 		},
@@ -229,10 +246,11 @@ export async function createSession(
 }
 
 export async function getSession(
+	userId: string,
 	sessionId: string
 ): Promise<ConsultationState | undefined> {
-	const session = await prisma.consultationSession.findUnique({
-		where: { id: sessionId },
+	const session = await prisma.consultationSession.findFirst({
+		where: { id: sessionId, userId },
 		include: { patient: true },
 	});
 	if (!session) {
@@ -244,14 +262,18 @@ export async function getSession(
 	return state;
 }
 
-export async function deleteSession(sessionId: string): Promise<boolean> {
-	try {
-		await prisma.consultationSession.delete({ where: { id: sessionId } });
-		deleteKnowledgeBase(sessionId);
-		return true;
-	} catch {
+export async function deleteSession(
+	userId: string,
+	sessionId: string
+): Promise<boolean> {
+	const { count } = await prisma.consultationSession.deleteMany({
+		where: { id: sessionId, userId },
+	});
+	if (count === 0) {
 		return false;
 	}
+	deleteKnowledgeBase(sessionId);
+	return true;
 }
 
 // Serialize transcription processing per session — overlapping STT chunks
@@ -259,12 +281,13 @@ export async function deleteSession(sessionId: string): Promise<boolean> {
 const transcriptionQueues = new Map<string, Promise<unknown>>();
 
 export function processTranscription(
+	userId: string,
 	input: TranscriptionInput
 ): Promise<AIResponse | null> {
 	const prev = transcriptionQueues.get(input.sessionId) ?? Promise.resolve();
 	const run = prev.then(
-		() => processTranscriptionUnqueued(input),
-		() => processTranscriptionUnqueued(input)
+		() => processTranscriptionUnqueued(userId, input),
+		() => processTranscriptionUnqueued(userId, input)
 	);
 	transcriptionQueues.set(
 		input.sessionId,
@@ -274,10 +297,11 @@ export function processTranscription(
 }
 
 async function processTranscriptionUnqueued(
+	userId: string,
 	input: TranscriptionInput
 ): Promise<AIResponse | null> {
-	const session = await prisma.consultationSession.findUnique({
-		where: { id: input.sessionId },
+	const session = await prisma.consultationSession.findFirst({
+		where: { id: input.sessionId, userId },
 		include: { patient: true },
 	});
 	if (!session) {
@@ -363,11 +387,12 @@ async function processTranscriptionUnqueued(
 }
 
 export async function answerChat(
+	userId: string,
 	sessionId: string,
 	question: string
 ): Promise<string | null> {
-	const session = await prisma.consultationSession.findUnique({
-		where: { id: sessionId },
+	const session = await prisma.consultationSession.findFirst({
+		where: { id: sessionId, userId },
 		include: { patient: true },
 	});
 	if (!session) {
@@ -380,11 +405,12 @@ export async function answerChat(
 }
 
 export async function generateSoap(
+	userId: string,
 	sessionId: string,
 	llmLanguage: "th" | "en" = "th"
 ): Promise<SoapNote | null> {
-	const session = await prisma.consultationSession.findUnique({
-		where: { id: sessionId },
+	const session = await prisma.consultationSession.findFirst({
+		where: { id: sessionId, userId },
 		include: { patient: true },
 	});
 	if (!session) {
@@ -397,13 +423,14 @@ export async function generateSoap(
 }
 
 export async function refineNote(
+	userId: string,
 	sessionId: string,
 	noteContent: string,
 	prompt: string,
 	llmLanguage: "th" | "en" = "th"
 ): Promise<string | null> {
-	const session = await prisma.consultationSession.findUnique({
-		where: { id: sessionId },
+	const session = await prisma.consultationSession.findFirst({
+		where: { id: sessionId, userId },
 		include: { patient: true },
 	});
 	if (!session) {
