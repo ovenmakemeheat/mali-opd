@@ -1,6 +1,7 @@
 {
   "permissions": {
-    "allow": ["Bash(python3:*)"]
+    "allow": ["Bash(python3:*)"],
+    "defaultMode": "auto"
   },
   "enabledMcpjsonServers": ["supabase"],
   "enableAllProjectMcpServers": true

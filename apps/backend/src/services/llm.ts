@@ -11,9 +11,11 @@ import {
 	type SoapResponse,
 	SoapResponseSchema,
 } from "../prompts";
-import type { AIResponse, ConsultationState } from "../schemas";
+import type { AIResponse, ConsultationState, PatientInfo } from "../schemas";
 import type { KnowledgeBase } from "./knowledge-base";
 import { client, MODEL } from "./llm-client";
+
+const MAX_RETRIES = 2;
 
 // ─── Transcription ────────────────────────────────────────────────────────────
 
@@ -21,36 +23,62 @@ export async function processTranscriptionWithLLM(
 	kb: KnowledgeBase,
 	newText: string,
 	evidenceId: string,
-	llmLanguage: "th" | "en" = "th"
+	llmLanguage: "th" | "en" = "th",
+	patient?: PatientInfo | null
 ): Promise<Omit<AIResponse, "evidences">> {
-	const response = await client.chat.completions.create({
-		model: MODEL,
-		response_format: { type: "json_object" },
-		messages: [
-			{
-				role: "system",
-				content: buildTranscriptionSystemPrompt(llmLanguage),
-			},
-			{
-				role: "user",
-				content: buildTranscriptionUserPrompt(kb, newText, evidenceId),
-			},
-		],
-	});
+	const messages = [
+		{
+			role: "system" as const,
+			content: buildTranscriptionSystemPrompt(llmLanguage),
+		},
+		{
+			role: "user" as const,
+			content: buildTranscriptionUserPrompt(kb, newText, evidenceId, patient),
+		},
+	];
 
-	const raw = response.choices[0]?.message?.content ?? "{}";
+	let lastRaw = "{}";
+	for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+		const response = await client.chat.completions.create({
+			model: MODEL,
+			// max_tokens: 4096,
+			response_format: { type: "json_object" },
+			messages,
+		});
 
+		lastRaw = response.choices[0]?.message?.content ?? "{}";
+		const done = response.choices[0]?.finish_reason === "stop";
+
+		try {
+			const parsed = parseTranscriptionResponse(lastRaw);
+			// If complete or we got useful data, return it
+			if (
+				done ||
+				parsed.extractedSymptoms.length > 0 ||
+				parsed.differentials.length > 0
+			) {
+				return parsed;
+			}
+		} catch {
+			// Parse failed — retry if attempts remain
+		}
+
+		if (attempt < MAX_RETRIES) {
+			console.error(
+				`[llm] Retrying transcription (attempt ${attempt + 1}/${MAX_RETRIES})`
+			);
+		}
+	}
+
+	// All retries exhausted — try to salvage whatever we have
 	try {
-		const parsed = parseTranscriptionResponse(raw);
-		return {
-			extractedSymptoms: parsed.extractedSymptoms,
-			clinicalFacts: parsed.clinicalFacts,
-			suggestedQuestions: parsed.suggestedQuestions,
-			differentials: parsed.differentials,
-			checklistUpdates: parsed.checklistUpdates,
-		};
+		return parseTranscriptionResponse(lastRaw);
 	} catch (err) {
-		console.error("[llm] Failed to parse transcription response:", raw, err);
+		console.error(
+			"[llm] Failed to parse transcription response:",
+			lastRaw,
+			err
+		);
 		return {
 			extractedSymptoms: [],
 			clinicalFacts: [],

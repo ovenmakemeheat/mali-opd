@@ -20,6 +20,7 @@
     "dev": "turbo -F web -F backend dev",
     "build": "turbo build",
     "check-types": "turbo check-types",
+    "test": "turbo test",
     "dev:backend": "turbo -F backend dev",
     "dev:native": "turbo -F native dev",
     "dev:web": "turbo -F web dev",

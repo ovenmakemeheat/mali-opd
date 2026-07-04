@@ -7,6 +7,13 @@ import {
 } from "@/services";
 import type { WhisperSession } from "@/services/stt";
 import { startHybridRecording, startWhisperRecording } from "@/services/stt";
+import {
+	mergeChecklist,
+	mergeClinicalFacts,
+	mergeEvidences,
+	mergeSymptoms,
+	preferNonEmpty,
+} from "@/store/merge";
 import { useSettingsStore } from "@/store/settings";
 import type {
 	AIResponse,
@@ -385,10 +392,19 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 			return {
 				evidences: newEvidences,
 				symptoms: mergeSymptoms(state.symptoms, response.extractedSymptoms),
-				clinicalFacts: [...state.clinicalFacts, ...response.clinicalFacts],
+				clinicalFacts: mergeClinicalFacts(
+					state.clinicalFacts,
+					response.clinicalFacts
+				),
 				checklist: mergeChecklist(state.checklist, response.checklistUpdates),
-				differentials: response.differentials,
-				suggestedQuestions: response.suggestedQuestions,
+				differentials: preferNonEmpty(
+					response.differentials,
+					state.differentials
+				),
+				suggestedQuestions: preferNonEmpty(
+					response.suggestedQuestions,
+					state.suggestedQuestions
+				),
 			};
 		});
 	},
@@ -420,45 +436,3 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 			transcriptSegments: [...state.transcriptSegments, segment],
 		})),
 }));
-
-function mergeEvidences(existing: Evidence[], next: Evidence[]): Evidence[] {
-	const merged = [...existing];
-	for (const ev of next) {
-		const idx = merged.findIndex((e) => e.id === ev.id);
-		if (idx >= 0) {
-			merged[idx] = { ...merged[idx], ...ev };
-		} else {
-			merged.push(ev);
-		}
-	}
-	return merged;
-}
-
-function mergeSymptoms(existing: Symptom[], next: Symptom[]): Symptom[] {
-	const merged = [...existing];
-	for (const symptom of next) {
-		const idx = merged.findIndex((s) => s.name === symptom.name);
-		if (idx >= 0) {
-			merged[idx] = { ...merged[idx], ...symptom };
-		} else {
-			merged.push(symptom);
-		}
-	}
-	return merged;
-}
-
-function mergeChecklist(
-	existing: ChecklistItem[],
-	updates: ChecklistItem[]
-): ChecklistItem[] {
-	const merged = [...existing];
-	for (const item of updates) {
-		const idx = merged.findIndex((i) => i.question === item.question);
-		if (idx >= 0) {
-			merged[idx] = { ...merged[idx], ...item };
-		} else {
-			merged.push(item);
-		}
-	}
-	return merged;
-}

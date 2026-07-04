@@ -1,63 +1,74 @@
 import { z } from "@hono/zod-openapi";
+import {
+	nullableStr,
+	optionalStr,
+	parseLLMJson,
+	safeArray,
+} from "./parse-utils";
 
 // ─── Transcription Response ─────────────────────────────────────────
 
+const SymptomItem = z.object({
+	name: z.string(),
+	duration: nullableStr,
+	severity: z
+		.enum(["mild", "moderate", "severe"])
+		.nullable()
+		.optional()
+		.transform((v) => v ?? null),
+	notes: nullableStr,
+	confidence: z.number().min(0).max(1),
+	evidenceId: optionalStr,
+});
+
+const ClinicalFactItem = z.object({
+	key: z.string(),
+	value: z.string(),
+	source: z.enum(["conversation", "exam", "history"]),
+	confidence: z.number().min(0).max(1),
+});
+
+const DifferentialItem = z.object({
+	id: z.string(),
+	diagnosis: z.string(),
+	confidence: z.number().min(0).max(1),
+	supportingEvidence: safeArray(
+		z.object({ text: z.string(), evidenceId: optionalStr })
+	),
+	missingEvidence: safeArray(
+		z.object({
+			text: z.string(),
+			priority: z.enum(["high", "medium", "low"]),
+			mappedQuestion: optionalStr,
+		})
+	),
+});
+
+const ChecklistUpdateItem = z.object({
+	id: z.string(),
+	question: z.string(),
+	category: z
+		.string()
+		.nullable()
+		.optional()
+		.transform((v) => v ?? ""),
+	status: z.enum(["answered", "partial", "not_asked"]),
+	answer: nullableStr,
+	evidenceId: optionalStr,
+});
+
 export const TranscriptionResponseSchema = z.object({
-	extractedSymptoms: z.array(
-		z.object({
-			name: z.string(),
-			duration: z.string().nullable(),
-			severity: z.enum(["mild", "moderate", "severe"]).nullable(),
-			notes: z.string().nullable(),
-			confidence: z.number().min(0).max(1),
-			evidenceId: z.string().optional(),
-		})
-	),
-	clinicalFacts: z.array(
-		z.object({
-			key: z.string(),
-			value: z.string(),
-			source: z.enum(["conversation", "exam", "history"]),
-			confidence: z.number().min(0).max(1),
-		})
-	),
-	suggestedQuestions: z.array(z.string()),
-	differentials: z.array(
-		z.object({
-			id: z.string(),
-			diagnosis: z.string(),
-			confidence: z.number().min(0).max(1),
-			supportingEvidence: z.array(
-				z.object({
-					text: z.string(),
-					evidenceId: z.string().optional(),
-				})
-			),
-			missingEvidence: z.array(
-				z.object({
-					text: z.string(),
-					priority: z.enum(["high", "medium", "low"]),
-					mappedQuestion: z.string().optional(),
-				})
-			),
-		})
-	),
-	checklistUpdates: z.array(
-		z.object({
-			id: z.string(),
-			question: z.string(),
-			category: z.string(),
-			status: z.enum(["answered", "partial", "not_asked"]),
-			answer: z.string().nullable(),
-			evidenceId: z.string().optional(),
-		})
-	),
+	extractedSymptoms: safeArray(SymptomItem),
+	clinicalFacts: safeArray(ClinicalFactItem),
+	suggestedQuestions: z.array(z.string()).default([]),
+	differentials: safeArray(DifferentialItem),
+	checklistUpdates: safeArray(ChecklistUpdateItem),
 });
 
 export type TranscriptionResponse = z.infer<typeof TranscriptionResponseSchema>;
 
 export function parseTranscriptionResponse(raw: string): TranscriptionResponse {
-	return TranscriptionResponseSchema.parse(JSON.parse(raw));
+	return TranscriptionResponseSchema.parse(parseLLMJson(raw));
 }
 
 // ─── SOAP Response ──────────────────────────────────────────────────

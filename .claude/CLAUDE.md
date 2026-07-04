@@ -6,6 +6,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Mali OPD is an **ambient clinical intelligence** tool for OPD (outpatient) consultations. It listens to doctor-patient conversations via speech-to-text, extracts clinical facts in real time, suggests differential diagnoses, and generates SOAP notes — all powered by an LLM via OpenRouter.
 
+## Workflow
+
+Model assignment: the top-level orchestrator session runs on **Fable** and stays thin — it plans, routes, and reviews, but does not do complex coding itself. Complex or non-trivial coding (architecture, debugging, non-mechanical implementation) is delegated to `deep-reasoner` (opus). Only genuinely mechanical work (boilerplate, tests, scaffolding, formatting) goes to `fast-executor` (sonnet). Model per agent is set in each agent's frontmatter in `.claude/agents/`. Note: this is a convention, not enforceable from this file — switch the orchestrator's model with `/model` if it drifts.
+
+For non-trivial multi-step tasks: state the goal and key files/specs involved, delegate to the agents above as appropriate (defaulting to `deep-reasoner` for anything not purely mechanical), show a short plan before executing, then implement.
+
 ## Commands
 
 ```bash
@@ -73,9 +79,11 @@ Hono app with OpenAPIHono, basePath `/v1`. Routes:
 
 Auth is handled via Better Auth at `/v1/auth/*` (mounted on the raw Hono app, not OpenAPIHono).
 
-All AI calls go through OpenRouter (not OpenAI SDK directly — uses raw `fetch`).
+All AI calls go through OpenRouter via the OpenAI SDK (`openai` package) with `baseURL` pointed at `https://openrouter.ai/api/v1`. The client is configured in `services/llm-client.ts`.
 
 Scalar API docs available at `/v1/docs`.
+
+**Prompt architecture**: `src/prompts/` contains structured prompt builders (`builders.ts`), template rendering (`render.ts`), and response schemas (`schemas.ts`). `src/services/llm.ts` orchestrates LLM calls for transcription, chat, SOAP, and refine. `src/services/knowledge-base.ts` manages the in-memory clinical knowledge base (checklist, default items).
 
 **Persistence**: Patients and sessions are stored in Supabase PostgreSQL via Prisma (`packages/db`). Knowledge base state is ephemeral (in-memory), rehydrated from DB on demand when a session is accessed.
 
@@ -87,11 +95,13 @@ Next.js App Router with `typedRoutes: true` and React Compiler enabled.
 - `/` — Dashboard (greeting, patient list, new consultation form)
 - `/patients` — Patient directory with CRUD
 - `/patients/[patientId]` — Patient detail
+- `/consultation` — Landing page (auto-resumes most recent session)
 - `/consultation/[sessionId]` — Active consultation (4 tabs: Mali / Notes / SOAP / Knowledge Base)
 - `/consultation/[sessionId]/soap` — SOAP note view
 - `/consultation/[sessionId]/summary` — Post-visit summary
 - `/login` — Auth page
 - `/eval` — LLM evaluation dashboard (dev tool)
+- `/materials` — UI component showcase (dev tool)
 
 **State management** — Zustand stores:
 - `store/consultation.ts` — session lifecycle, STT recording, AI response merging, transcript segments

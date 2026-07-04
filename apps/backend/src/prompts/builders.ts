@@ -1,5 +1,5 @@
 import type { EvalResult, EvalTestCase } from "../eval/types";
-import type { ConsultationState } from "../schemas";
+import type { ConsultationState, PatientInfo } from "../schemas";
 import type { KnowledgeBase } from "../services/knowledge-base";
 import { buildKnowledgeBaseContext } from "../services/knowledge-base";
 import { render } from "./render";
@@ -23,12 +23,15 @@ const SOAP_LANG: Record<string, string> = {
 
 // ─── Shared helpers ─────────────────────────────────────────────────
 
-function patientContext(session: ConsultationState): string {
-	if (!session.patient) {
+function formatPatient(p: PatientInfo | null | undefined): string {
+	if (!p) {
 		return "Patient info unavailable.";
 	}
-	const p = session.patient;
 	return `Patient: ${p.name}, ${p.age ?? "?"} y/o ${p.gender ?? ""}. History: ${p.history.join(", ") || "none"}.`;
+}
+
+function patientContext(session: ConsultationState): string {
+	return formatPatient(session.patient);
 }
 
 // ─── Transcription ──────────────────────────────────────────────────
@@ -42,10 +45,11 @@ export function buildTranscriptionSystemPrompt(lang: "th" | "en"): string {
 export function buildTranscriptionUserPrompt(
 	kb: KnowledgeBase,
 	newText: string,
-	evidenceId: string
+	evidenceId: string,
+	patient?: PatientInfo | null
 ): string {
 	return render("transcription-user", {
-		patientCtx: `Patient: age ${kb.entries.length > 0 ? "on file" : "unknown"}.`,
+		patientCtx: formatPatient(patient),
 		kbContext: buildKnowledgeBaseContext(kb),
 		evidenceId,
 		newText,

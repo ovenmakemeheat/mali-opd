@@ -11,7 +11,6 @@ import {
 	DEFAULT_CHECKLIST,
 	deleteKnowledgeBase,
 	ensureKnowledgeBase,
-	getKnowledgeBase,
 	ingestIntoKnowledgeBase,
 	initKnowledgeBase,
 } from "./knowledge-base";
@@ -255,7 +254,26 @@ export async function deleteSession(sessionId: string): Promise<boolean> {
 	}
 }
 
-export async function processTranscription(
+// Serialize transcription processing per session — overlapping STT chunks
+// would otherwise race on the DB read-modify-write and lose evidences/segments
+const transcriptionQueues = new Map<string, Promise<unknown>>();
+
+export function processTranscription(
+	input: TranscriptionInput
+): Promise<AIResponse | null> {
+	const prev = transcriptionQueues.get(input.sessionId) ?? Promise.resolve();
+	const run = prev.then(
+		() => processTranscriptionUnqueued(input),
+		() => processTranscriptionUnqueued(input)
+	);
+	transcriptionQueues.set(
+		input.sessionId,
+		run.catch(() => undefined)
+	);
+	return run;
+}
+
+async function processTranscriptionUnqueued(
 	input: TranscriptionInput
 ): Promise<AIResponse | null> {
 	const session = await prisma.consultationSession.findUnique({
@@ -288,11 +306,12 @@ export async function processTranscription(
 		kb,
 		input.text,
 		evidence.id,
-		(input.llmLanguage ?? "th") as "th" | "en"
+		(input.llmLanguage ?? "th") as "th" | "en",
+		state.patient
 	);
 
 	// Ingest LLM output into knowledge base
-	ingestIntoKnowledgeBase(
+	const updatedKb = ingestIntoKnowledgeBase(
 		input.sessionId,
 		evidence,
 		llmResult.extractedSymptoms,
@@ -301,13 +320,24 @@ export async function processTranscription(
 		llmResult.checklistUpdates
 	);
 
+	// A turn with no suggestions (e.g. parse fallback) keeps the previous ones
+	const suggestedQuestions =
+		llmResult.suggestedQuestions.length > 0
+			? llmResult.suggestedQuestions
+			: ((session.suggestedQuestions as string[] | null) ?? []);
+
+	// Respond with the merged knowledge-base state, not the raw per-chunk LLM
+	// output, so every client stays in sync with the accumulated picture
 	const response: AIResponse = {
 		evidences: [evidence],
-		...llmResult,
+		extractedSymptoms: updatedKb.symptoms,
+		clinicalFacts: updatedKb.clinicalFacts,
+		differentials: updatedKb.differentials,
+		checklistUpdates: updatedKb.checklist,
+		suggestedQuestions,
 	};
 
 	// Persist updated state to DB
-	const updatedKb = getKnowledgeBase(input.sessionId)!;
 	const currentEvidences = session.evidences as Evidence[];
 	const currentSegments = session.transcriptSegments as Array<{
 		id: string;
@@ -325,7 +355,7 @@ export async function processTranscription(
 			clinicalFacts: updatedKb.clinicalFacts,
 			checklist: updatedKb.checklist,
 			differentials: updatedKb.differentials,
-			suggestedQuestions: llmResult.suggestedQuestions,
+			suggestedQuestions,
 		},
 	});
 

@@ -307,10 +307,10 @@ export function KnowledgeBaseTab() {
 									None yet.
 								</p>
 							) : (
-								kb.entries.map((e) => (
+								kb.entries.map((e, i) => (
 									<div
 										className="flex items-start gap-2 border-border border-b border-dashed py-1.5 last:border-0"
-										key={e.evidenceId}
+										key={`${e.evidenceId}-${i}`}
 									>
 										<span className="mt-0.5 shrink-0 text-muted-foreground text-xs">
 											{new Date(e.timestamp).toLocaleTimeString()}

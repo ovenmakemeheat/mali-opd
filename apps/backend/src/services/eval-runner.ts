@@ -60,7 +60,8 @@ export async function runSingleStep(input: {
 			kb,
 			input.transcript,
 			evidenceId,
-			lang
+			lang,
+			input.patient
 		);
 		parsedResponse = { evidences: [], ...result };
 		parseSuccess = true;
@@ -142,6 +143,7 @@ export async function runTestCase(testCase: EvalTestCase): Promise<EvalResult> {
 		const { stepResult } = await runSingleStep({
 			sessionId,
 			transcript: step.transcript,
+			patient: { id: testCase.id, ...testCase.patient },
 			language: testCase.language,
 		});
 		stepResult.stepId = step.id;

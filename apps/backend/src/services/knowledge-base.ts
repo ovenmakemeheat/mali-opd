@@ -121,13 +121,25 @@ export function ingestIntoKnowledgeBase(
 		kb.evidences.push(evidence);
 	}
 
-	// Merge symptoms by name
+	// Merge symptoms by name — never let a partial re-extraction null out
+	// known fields, and keep the first-mention evidence link stable
 	for (const symptom of symptoms) {
 		const idx = kb.symptoms.findIndex((s) => s.name === symptom.name);
-		if (idx >= 0) {
-			kb.symptoms[idx] = { ...kb.symptoms[idx], ...symptom };
+		const existing = idx >= 0 ? kb.symptoms[idx] : undefined;
+		if (existing) {
+			kb.symptoms[idx] = {
+				...existing,
+				duration: symptom.duration ?? existing.duration,
+				severity: symptom.severity ?? existing.severity,
+				notes: symptom.notes ?? existing.notes,
+				confidence: symptom.confidence,
+				evidenceId: existing.evidenceId ?? symptom.evidenceId ?? evidence.id,
+			};
 		} else {
-			kb.symptoms.push(symptom);
+			kb.symptoms.push({
+				...symptom,
+				evidenceId: symptom.evidenceId ?? evidence.id,
+			});
 		}
 	}
 
@@ -144,16 +156,30 @@ export function ingestIntoKnowledgeBase(
 		}
 	}
 
-	// Replace differentials with latest snapshot (LLM sees full KB so this is cumulative)
-	kb.differentials = differentials;
+	// Replace differentials with latest snapshot (LLM sees full KB so this is
+	// cumulative) — but an empty snapshot means the LLM produced nothing
+	// (e.g. parse-failure fallback), so keep what we have
+	if (differentials.length > 0) {
+		kb.differentials = differentials;
+	}
 
-	// Merge checklist
+	// Merge checklist — keep known answers when an update carries null, and
+	// link status changes to the transcript that caused them
 	const checklistMap = new Map(kb.checklist.map((c) => [c.id, c]));
 	for (const item of checklist) {
 		const existing = checklistMap.get(item.id);
-		if (existing) {
-			checklistMap.set(item.id, { ...existing, ...item });
+		if (!existing) {
+			continue;
 		}
+		const answered = item.status !== "not_asked";
+		checklistMap.set(item.id, {
+			...existing,
+			status: item.status,
+			answer: item.answer ?? existing.answer,
+			evidenceId:
+				item.evidenceId ??
+				(answered ? (existing.evidenceId ?? evidence.id) : existing.evidenceId),
+		});
 	}
 	kb.checklist = [...checklistMap.values()];
 
@@ -167,7 +193,7 @@ export function buildKnowledgeBaseContext(kb: KnowledgeBase): string {
 			? kb.symptoms
 					.map(
 						(s) =>
-							`- ${s.name}: severity=${s.severity ?? "unknown"}, duration=${s.duration ?? "unknown"}, confidence=${Math.round(s.confidence * 100)}%`
+							`- ${s.name}: severity=${s.severity ?? "unknown"}, duration=${s.duration ?? "unknown"}, confidence=${Math.round(s.confidence * 100)}%, evidenceId=${s.evidenceId ?? "none"}`
 					)
 					.join("\n")
 			: "None recorded.";
@@ -194,17 +220,19 @@ export function buildKnowledgeBaseContext(kb: KnowledgeBase): string {
 					.join("\n")
 			: "Empty.";
 
+	// This context is built BEFORE the new snippet is ingested, so every
+	// entry already in the KB is prior history — include them all, each with
+	// its evidence id so the LLM can keep links stable across turns
 	const history =
-		kb.entries.length > 1
+		kb.entries.length > 0
 			? kb.entries
-					.slice(0, -1)
-					.map((e) => `  • ${e.text ?? ""}`)
+					.map((e) => `  • [${e.evidenceId}] ${e.text ?? ""}`)
 					.join("\n")
-			: "  (this is the first transcript)";
+			: "  (none — this is the first transcript)";
 
 	return `=== KNOWLEDGE BASE (accumulated across all transcriptions) ===
 
-Prior transcript history:
+Prior transcript history (each prefixed with its evidenceId):
 ${history}
 
 Known symptoms:
