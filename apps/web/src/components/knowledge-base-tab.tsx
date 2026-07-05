@@ -1,96 +1,30 @@
 "use client";
 
-import {
-	Activity,
-	CheckSquare,
-	ClipboardList,
-	FileText,
-	Stethoscope,
-} from "lucide-react";
-import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEvidence } from "@/components/consultation/evidence-context";
 import { cn } from "@/lib/utils";
-import { getKnowledgeBase } from "@/services/consultation";
+import { getKnowledgeBase } from "@/services";
 import { useConsultationStore } from "@/store/consultation";
-import { Badge } from "./ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
+import { useSettingsStore } from "@/store/settings";
+import type {
+	ChecklistItem,
+	DifferentialDiagnosis,
+	KnowledgeBase,
+	MissingEvidence,
+	Symptom,
+} from "@/types";
+import {
+	buildAskNext,
+	confidenceColorClass,
+	groupChecklist,
+	normalizeConfidencePct,
+	sortDifferentials,
+} from "./kb-utils";
 import { Skeleton } from "./ui/skeleton";
 
-interface KnowledgeEntry {
-	evidenceId: string;
-	text: string;
-	timestamp: string;
-}
-
-interface Symptom {
-	confidence: number;
-	duration: string | null;
-	name: string;
-	severity: string | null;
-}
-
-interface ClinicalFact {
-	confidence: number;
-	key: string;
-	source: string;
-	value: string;
-}
-
-interface SupportingEvidence {
-	evidenceId?: string;
-	text: string;
-}
-
-interface MissingEvidence {
-	mappedQuestion?: string;
-	priority: "high" | "medium" | "low";
-	text: string;
-}
-
-interface Differential {
-	confidence: number;
-	diagnosis: string;
-	id: string;
-	missingEvidence: MissingEvidence[];
-	supportingEvidence: SupportingEvidence[];
-}
-
-interface ChecklistItem {
-	answer: string | null;
-	category: string;
-	id: string;
-	question: string;
-	status: "answered" | "partial" | "not_asked";
-}
-
-interface KB {
-	checklist: ChecklistItem[];
-	clinicalFacts: ClinicalFact[];
-	differentials: Differential[];
-	entries: KnowledgeEntry[];
-	symptoms: Symptom[];
-	updatedAt: string;
-}
-
-type SectionKey =
-	| "transcript"
-	| "symptoms"
-	| "facts"
-	| "differentials"
-	| "checklist";
-
-const SECTIONS: {
-	icon: typeof FileText;
-	key: SectionKey;
-	label: string;
-}[] = [
-	{ key: "transcript", icon: FileText, label: "Transcript" },
-	{ key: "symptoms", icon: Activity, label: "Symptoms" },
-	{ key: "facts", icon: ClipboardList, label: "Clinical Facts" },
-	{ key: "differentials", icon: Stethoscope, label: "Differentials" },
-	{ key: "checklist", icon: CheckSquare, label: "Checklist" },
-];
-
-function priorityColor(p: "high" | "medium" | "low") {
+/** Priority → text color. Destructive is reserved for HIGH only. */
+function priorityTextColor(p: "high" | "medium" | "low") {
 	if (p === "high") {
 		return "text-destructive";
 	}
@@ -100,439 +34,601 @@ function priorityColor(p: "high" | "medium" | "low") {
 	return "text-muted-foreground";
 }
 
-function confidenceBar(confidence: number) {
-	const normalized = confidence > 1 ? confidence / 100 : confidence;
-	const pct = Math.round(Math.min(Math.max(normalized, 0), 1) * 100);
-	const color =
-		pct >= 60 ? "bg-destructive" : pct >= 40 ? "bg-yellow-400" : "bg-border";
+/** Priority → left accent border color. */
+function priorityAccent(p: "high" | "medium" | "low") {
+	if (p === "high") {
+		return "border-l-destructive";
+	}
+	if (p === "medium") {
+		return "border-l-yellow-500";
+	}
+	return "border-l-border";
+}
+
+/** Chart-style eyebrow header for a zone. */
+function ZoneHeader({ label }: { label: string }) {
+	return (
+		<h2 className="mb-2 font-medium text-[10px] text-muted-foreground uppercase tracking-widest">
+			{label}
+		</h2>
+	);
+}
+
+/** Confidence bar on a neutral → primary scale (never red). */
+function ConfidenceBar({ confidence }: { confidence: number }) {
+	const pct = normalizeConfidencePct(confidence);
+	const color = confidenceColorClass(pct);
 	return (
 		<div className="flex items-center gap-2">
 			<div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
 				<div
-					className={`h-full transition-all duration-500 ${color}`}
+					className={cn(
+						"h-full transition-all duration-500 motion-reduce:transition-none",
+						color
+					)}
 					style={{ width: `${pct}%` }}
 				/>
 			</div>
-			<span className="w-8 text-right text-muted-foreground text-xs">
+			<span className="w-8 text-right text-muted-foreground text-xs tabular-nums">
 				{pct}%
 			</span>
 		</div>
 	);
 }
 
+/** Compact confidence dot for tight rows (no bar, no %). */
+function ConfidenceDot({ confidence }: { confidence: number }) {
+	const pct = normalizeConfidencePct(confidence);
+	return (
+		<span
+			aria-label={`${pct}%`}
+			className={cn(
+				"inline-block h-2 w-2 shrink-0 rounded-full",
+				confidenceColorClass(pct)
+			)}
+			title={`${pct}%`}
+		/>
+	);
+}
+
 /**
- * Wrapper that uses CSS grid rows to animate height between 1fr and 0fr,
- * plus opacity fade. The card stays in the DOM so layout transitions are smooth.
+ * A slot that becomes an interactive, evidence-linked control only when it
+ * actually carries an evidenceId. Hovering/focusing highlights the matching
+ * transcript segment (via the evidence context); clicking scrolls it into
+ * view. Without an evidenceId it renders a plain element — no misleading
+ * affordance.
  */
-function Collapsible({
-	open,
+function EvidenceLink({
+	ariaLabel,
+	as = "div",
 	children,
 	className,
+	evidenceId,
 }: {
+	ariaLabel: string;
+	as?: "div" | "span";
 	children: React.ReactNode;
 	className?: string;
-	open: boolean;
+	evidenceId: string | undefined;
 }) {
+	const { setHoveredEvidenceId, scrollToEvidence } = useEvidence();
+
+	if (!evidenceId) {
+		const Plain = as;
+		return <Plain className={className}>{children}</Plain>;
+	}
+
 	return (
-		<div
+		<button
+			aria-label={ariaLabel}
 			className={cn(
-				"grid transition-all duration-300 ease-in-out",
-				open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+				"cursor-pointer rounded text-left transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none motion-reduce:transition-none",
+				as === "div" ? "block w-full" : "inline",
 				className
 			)}
+			onBlur={() => setHoveredEvidenceId(null)}
+			onClick={() => scrollToEvidence(evidenceId)}
+			onFocus={() => setHoveredEvidenceId(evidenceId)}
+			onMouseEnter={() => setHoveredEvidenceId(evidenceId)}
+			onMouseLeave={() => setHoveredEvidenceId(null)}
+			type="button"
 		>
-			<div className="overflow-hidden">{children}</div>
-		</div>
+			{children}
+		</button>
 	);
 }
 
 function KBSkeleton() {
 	return (
-		<div className="flex flex-1 min-h-0 overflow-hidden">
-			<div className="flex flex-col items-center gap-1 border-border border-r bg-muted/30 px-1.5 py-2">
-				{["s1", "s2", "s3", "s4", "s5"].map((k) => (
-					<Skeleton className="h-8 w-8 rounded-md" key={k} />
-				))}
-			</div>
-			<div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3">
-				<Card className="flex flex-col" size="sm">
-					<CardHeader>
-						<Skeleton className="h-4 w-36" />
-					</CardHeader>
-					<CardContent className="space-y-2">
-						{["t1", "t2", "t3"].map((k) => (
-							<div className="flex gap-2" key={k}>
-								<Skeleton className="h-3 w-16 shrink-0" />
-								<Skeleton className="h-3 flex-1" />
-							</div>
-						))}
-					</CardContent>
-				</Card>
-				<Card className="flex flex-col" size="sm">
-					<CardHeader>
-						<Skeleton className="h-4 w-24" />
-					</CardHeader>
-					<CardContent className="space-y-3">
-						{["sy1", "sy2", "sy3"].map((k) => (
-							<div key={k}>
-								<Skeleton className="mb-1 h-3.5 w-28" />
+		<div className="flex flex-1 flex-col gap-8 overflow-y-auto p-4">
+			{["z1", "z2", "z3"].map((z) => (
+				<section key={z}>
+					<Skeleton className="mb-3 h-2.5 w-24" />
+					<div className="space-y-3">
+						{["r1", "r2", "r3"].map((r) => (
+							<div key={r}>
+								<Skeleton className="mb-1.5 h-3.5 w-40" />
 								<Skeleton className="h-1.5 w-full rounded-full" />
 							</div>
 						))}
-					</CardContent>
-				</Card>
-				<Card className="flex flex-col" size="sm">
-					<CardHeader>
-						<Skeleton className="h-4 w-32" />
-					</CardHeader>
-					<CardContent className="space-y-3">
-						{["dx1", "dx2"].map((k) => (
-							<div key={k}>
-								<Skeleton className="mb-1 h-3.5 w-40" />
-								<Skeleton className="h-1.5 w-full rounded-full" />
-								<div className="mt-1.5 flex gap-1">
-									<Skeleton className="h-5 w-20 rounded" />
-									<Skeleton className="h-5 w-24 rounded" />
-								</div>
-							</div>
-						))}
-					</CardContent>
-				</Card>
-			</div>
+					</div>
+				</section>
+			))}
 		</div>
 	);
+}
+
+/** Build a set of stable identity keys for the current KB snapshot, used to
+ * detect rows that appeared since the previous render (for a subtle fade-in). */
+function snapshotKeys(kb: KnowledgeBase): Set<string> {
+	const keys = new Set<string>();
+	for (const s of kb.symptoms) {
+		keys.add(`sym:${s.id ?? s.name}`);
+	}
+	for (const f of kb.clinicalFacts) {
+		keys.add(`fact:${f.key}`);
+	}
+	for (const d of kb.differentials) {
+		keys.add(`dx:${d.id}`);
+	}
+	return keys;
 }
 
 export function KnowledgeBaseTab() {
 	const sessionId = useConsultationStore((s) => s.sessionId);
 	const isProcessing = useConsultationStore((s) => s.isProcessing);
-	const [kb, setKb] = useState<KB | null>(null);
+	const t = useSettingsStore((s) => s.t);
+	const [kb, setKb] = useState<KnowledgeBase | null>(null);
 	const [loading, setLoading] = useState(true);
-	const [visible, setVisible] = useState<Record<SectionKey, boolean>>({
-		transcript: true,
-		symptoms: true,
-		facts: true,
-		differentials: true,
-		checklist: true,
-	});
+	const [refreshing, setRefreshing] = useState(false);
 
-	const toggle = (key: SectionKey) => {
-		setVisible((prev) => ({ ...prev, [key]: !prev[key] }));
-	};
+	// Track previous processing state to only refetch when a cycle *completes*.
+	const prevProcessing = useRef(isProcessing);
+	// Keys present in the previous snapshot, to fade in newly added rows.
+	const prevKeys = useRef<Set<string>>(new Set());
+	const [newKeys, setNewKeys] = useState<Set<string>>(new Set());
 
+	const fetchKb = useCallback(
+		(silent: boolean) => {
+			if (!sessionId) {
+				setLoading(false);
+				return;
+			}
+			if (silent) {
+				setRefreshing(true);
+			} else {
+				setLoading(true);
+			}
+			getKnowledgeBase(sessionId)
+				.then((data) => setKb(data))
+				.catch(() => {
+					// backend unreachable — keep previous KB state
+				})
+				.finally(() => {
+					setLoading(false);
+					setRefreshing(false);
+				});
+		},
+		[sessionId]
+	);
+
+	// First load (or when the session changes): show the skeleton once.
 	useEffect(() => {
-		if (!sessionId) {
-			setLoading(false);
+		setKb(null);
+		prevKeys.current = new Set();
+		fetchKb(false);
+	}, [fetchKb]);
+
+	// On subsequent transcription cycles, refresh silently — but only when a
+	// cycle *completes* (isProcessing true → false), so content never collapses
+	// back to a skeleton mid-stream.
+	useEffect(() => {
+		const finishedProcessing = prevProcessing.current && !isProcessing;
+		prevProcessing.current = isProcessing;
+		if (finishedProcessing && sessionId) {
+			fetchKb(true);
+		}
+	}, [isProcessing, sessionId, fetchKb]);
+
+	// Diff the incoming snapshot against the previous one to highlight new rows.
+	useEffect(() => {
+		if (!kb) {
 			return;
 		}
-		setLoading(true);
-		getKnowledgeBase(sessionId)
-			.then((data) => setKb(data as KB))
-			.catch(() => {
-				// backend unreachable — keep previous KB state
-			})
-			.finally(() => setLoading(false));
-	}, [sessionId, isProcessing]);
+		const keys = snapshotKeys(kb);
+		if (prevKeys.current.size === 0) {
+			// First populated snapshot: don't flash everything.
+			prevKeys.current = keys;
+			setNewKeys(new Set());
+			return;
+		}
+		const added = new Set<string>();
+		for (const k of keys) {
+			if (!prevKeys.current.has(k)) {
+				added.add(k);
+			}
+		}
+		prevKeys.current = keys;
+		setNewKeys(added);
+	}, [kb]);
 
-	if (loading) {
+	if (loading && !kb) {
 		return <KBSkeleton />;
 	}
 
 	if (!kb) {
 		return (
 			<div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
-				<p className="font-medium text-sm">No data yet</p>
-				<p className="text-muted-foreground text-xs">
-					Start recording to build the knowledge base
-				</p>
+				<p className="font-medium text-sm">{t.kbNoData}</p>
+				<p className="text-muted-foreground text-xs">{t.kbNoDataHint}</p>
 			</div>
 		);
 	}
 
-	const visibleCount = Object.values(visible).filter(Boolean).length;
-
 	return (
-		<div className="flex flex-1 min-h-0 overflow-hidden">
-			{/* Sidebar */}
-			<div className="flex flex-col items-center gap-1 border-border border-r bg-muted/30 px-1.5 py-2">
-				{SECTIONS.map((s) => {
-					const Icon = s.icon;
-					const isActive = visible[s.key];
-					return (
-						<button
-							className={cn(
-								"flex h-8 w-8 items-center justify-center rounded-md transition-colors duration-200",
-								isActive
-									? "bg-foreground/10 text-foreground"
-									: "text-muted-foreground/50 hover:text-muted-foreground hover:bg-muted"
-							)}
-							key={s.key}
-							onClick={() => toggle(s.key)}
-							title={s.label}
-							type="button"
-						>
-							<Icon className="h-4 w-4" />
-						</button>
-					);
-				})}
-			</div>
+		<div className="flex flex-1 flex-col gap-8 overflow-y-auto p-4">
+			<AssessmentZone kb={kb} newKeys={newKeys} />
+			<AskNextZone kb={kb} />
+			<FindingsZone kb={kb} newKeys={newKeys} />
 
-			{/* Content */}
-			<div className="flex flex-1 flex-col gap-0 overflow-y-auto p-3">
-				{visibleCount === 0 && (
-					<div className="flex flex-1 items-center justify-center text-muted-foreground text-sm transition-opacity duration-300">
-						Toggle sections from the sidebar
-					</div>
+			<p className="flex items-center justify-center gap-1.5 pt-2 text-center text-muted-foreground text-xs">
+				{refreshing && (
+					<Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />
 				)}
-
-				{/* Transcript */}
-				<Collapsible className="mb-3" open={visible.transcript}>
-					<Card className="flex flex-col" size="sm">
-						<CardHeader>
-							<CardTitle className="flex items-center justify-between">
-								Transcript History
-								<span className="font-normal text-muted-foreground text-xs">
-									{kb.entries.length} entries
-								</span>
-							</CardTitle>
-						</CardHeader>
-						<CardContent
-							className={cn(
-								"space-y-1.5 overflow-y-auto",
-								visibleCount <= 2 ? "max-h-[50vh]" : "max-h-60"
-							)}
-						>
-							{kb.entries.length === 0 ? (
-								<p className="text-muted-foreground text-sm italic">
-									None yet.
-								</p>
-							) : (
-								kb.entries.map((e, i) => (
-									<div
-										className="flex items-start gap-2 border-border border-b border-dashed py-1.5 last:border-0"
-										key={`${e.evidenceId}-${i}`}
-									>
-										<span className="mt-0.5 shrink-0 text-muted-foreground text-xs">
-											{new Date(e.timestamp).toLocaleTimeString()}
-										</span>
-										<p className="text-sm leading-relaxed">{e.text}</p>
-									</div>
-								))
-							)}
-						</CardContent>
-					</Card>
-				</Collapsible>
-
-				{/* Symptoms */}
-				<Collapsible className="mb-3" open={visible.symptoms}>
-					<SymptomsCard kb={kb} visibleCount={visibleCount} />
-				</Collapsible>
-
-				{/* Clinical Facts */}
-				<Collapsible className="mb-3" open={visible.facts}>
-					<ClinicalFactsCard kb={kb} visibleCount={visibleCount} />
-				</Collapsible>
-
-				{/* Differentials */}
-				<Collapsible className="mb-3" open={visible.differentials}>
-					<Card className="flex flex-col" size="sm">
-						<CardHeader>
-							<CardTitle>Differential Diagnoses</CardTitle>
-						</CardHeader>
-						<CardContent
-							className={cn(
-								"space-y-4 overflow-y-auto",
-								visibleCount <= 2 ? "max-h-[50vh]" : "max-h-72"
-							)}
-						>
-							{kb.differentials.length === 0 ? (
-								<p className="text-muted-foreground text-sm italic">
-									None generated yet.
-								</p>
-							) : (
-								kb.differentials.map((d) => (
-									<div
-										className="border-border border-b border-dashed pb-4 last:border-0"
-										key={d.id}
-									>
-										<div className="mb-1 flex items-baseline justify-between">
-											<span className="font-medium text-sm">{d.diagnosis}</span>
-										</div>
-										{confidenceBar(d.confidence)}
-										{d.supportingEvidence.length > 0 && (
-											<div className="mt-2 flex flex-wrap gap-1">
-												{d.supportingEvidence.map((e) => (
-													<span
-														className="rounded bg-primary/10 px-1.5 py-0.5 text-primary text-xs"
-														key={e.text}
-													>
-														{e.text}
-													</span>
-												))}
-											</div>
-										)}
-										{d.missingEvidence.length > 0 && (
-											<div className="mt-2 space-y-0.5">
-												{d.missingEvidence.map((e) => (
-													<div
-														className="flex items-center justify-between"
-														key={e.text}
-													>
-														<span className="text-muted-foreground text-xs">
-															{e.text}
-														</span>
-														<span
-															className={`font-medium text-xs capitalize ${priorityColor(e.priority)}`}
-														>
-															{e.priority}
-														</span>
-													</div>
-												))}
-											</div>
-										)}
-									</div>
-								))
-							)}
-						</CardContent>
-					</Card>
-				</Collapsible>
-
-				{/* Checklist */}
-				<Collapsible className="mb-3" open={visible.checklist}>
-					<Card className="flex flex-col" size="sm">
-						<CardHeader>
-							<CardTitle>Checklist</CardTitle>
-						</CardHeader>
-						<CardContent
-							className={cn(
-								"overflow-y-auto",
-								visibleCount <= 2 ? "max-h-[50vh]" : "max-h-48"
-							)}
-						>
-							<div className="space-y-1.5">
-								{kb.checklist.map((c) => (
-									<div
-										className="flex items-start gap-2 border-border border-b border-dashed py-1.5 last:border-0"
-										key={c.id}
-									>
-										<span
-											className={`mt-0.5 shrink-0 text-xs ${
-												c.status === "answered"
-													? "text-primary"
-													: c.status === "partial"
-														? "text-yellow-500"
-														: "text-muted-foreground"
-											}`}
-										>
-											{c.status === "answered"
-												? "✓"
-												: c.status === "partial"
-													? "~"
-													: "○"}
-										</span>
-										<div className="min-w-0 flex-1">
-											<p className="text-sm">{c.question}</p>
-											{c.answer && (
-												<p className="text-muted-foreground text-xs">
-													{c.answer}
-												</p>
-											)}
-										</div>
-										<span className="shrink-0 text-muted-foreground text-xs capitalize">
-											{c.category}
-										</span>
-									</div>
-								))}
-							</div>
-						</CardContent>
-					</Card>
-				</Collapsible>
-
-				<p className="text-center text-muted-foreground text-xs">
-					Last updated: {new Date(kb.updatedAt).toLocaleTimeString()}
-				</p>
-			</div>
+				{t.kbLastUpdated}: {new Date(kb.updatedAt).toLocaleTimeString()}
+			</p>
 		</div>
 	);
 }
 
-function SymptomsCard({ kb, visibleCount }: { kb: KB; visibleCount: number }) {
+const NEW_ROW_CLASS =
+	"motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500";
+
+// ── ASSESSMENT ──────────────────────────────────────────────────────────────
+
+function AssessmentZone({
+	kb,
+	newKeys,
+}: {
+	kb: KnowledgeBase;
+	newKeys: Set<string>;
+}) {
+	const t = useSettingsStore((s) => s.t);
+	const differentials = sortDifferentials(kb.differentials);
+
 	return (
-		<Card className="flex flex-col" size="sm">
-			<CardHeader>
-				<CardTitle>Symptoms</CardTitle>
-			</CardHeader>
-			<CardContent
-				className={cn(
-					"space-y-3 overflow-y-auto",
-					visibleCount <= 2 ? "max-h-[50vh]" : "max-h-48"
-				)}
-			>
-				{kb.symptoms.length === 0 ? (
-					<p className="text-muted-foreground text-sm italic">
-						None extracted.
-					</p>
-				) : (
-					kb.symptoms.map((s) => (
-						<div key={s.name}>
-							<div className="flex items-baseline justify-between">
-								<span className="font-medium text-sm">{s.name}</span>
-								{s.severity && (
-									<Badge className="text-xs" variant="outline">
-										{s.severity}
-									</Badge>
-								)}
-							</div>
-							{s.duration && (
-								<p className="text-muted-foreground text-xs">{s.duration}</p>
-							)}
-							{confidenceBar(s.confidence)}
-						</div>
-					))
-				)}
-			</CardContent>
-		</Card>
+		<section>
+			<ZoneHeader label={t.kbZoneAssessment} />
+			{differentials.length === 0 ? (
+				<p className="text-muted-foreground text-sm italic">
+					{t.kbDifferentialsEmpty}
+				</p>
+			) : (
+				<div className="space-y-4">
+					{differentials.map((d) => (
+						<DifferentialRow
+							diagnosis={d}
+							isNew={newKeys.has(`dx:${d.id}`)}
+							key={d.id}
+						/>
+					))}
+				</div>
+			)}
+		</section>
 	);
 }
 
-function ClinicalFactsCard({
-	kb,
-	visibleCount,
+function DifferentialRow({
+	diagnosis,
+	isNew,
 }: {
-	kb: KB;
-	visibleCount: number;
+	diagnosis: DifferentialDiagnosis;
+	isNew: boolean;
 }) {
+	const t = useSettingsStore((s) => s.t);
 	return (
-		<Card className="flex flex-col" size="sm">
-			<CardHeader>
-				<CardTitle>Clinical Facts</CardTitle>
-			</CardHeader>
-			<CardContent
-				className={cn(
-					"overflow-y-auto",
-					visibleCount <= 2 ? "max-h-[50vh]" : "max-h-48"
-				)}
-			>
-				{kb.clinicalFacts.length === 0 ? (
+		<div className={cn(isNew && NEW_ROW_CLASS)}>
+			<div className="mb-1 font-medium text-sm">{diagnosis.diagnosis}</div>
+			<ConfidenceBar confidence={diagnosis.confidence} />
+			{diagnosis.supportingEvidence.length > 0 && (
+				<div className="mt-2 flex flex-wrap gap-1">
+					{diagnosis.supportingEvidence.map((e, i) => (
+						<EvidenceLink
+							ariaLabel={t.kbGoToEvidence}
+							as="span"
+							className="rounded bg-primary/10 px-1.5 py-0.5 text-primary text-xs"
+							evidenceId={e.evidenceId}
+							key={e.evidenceId ?? `${e.text}-${i}`}
+						>
+							{e.text}
+						</EvidenceLink>
+					))}
+				</div>
+			)}
+		</div>
+	);
+}
+
+// ── ASK NEXT ────────────────────────────────────────────────────────────────
+
+function AskNextZone({ kb }: { kb: KnowledgeBase }) {
+	const t = useSettingsStore((s) => s.t);
+	const { missingEvidence, questions } = useMemo(
+		() => buildAskNext(kb.differentials, kb.checklist),
+		[kb.differentials, kb.checklist]
+	);
+
+	const priorityLabel = (p: MissingEvidence["priority"]) => {
+		if (p === "high") {
+			return t.kbPriorityHigh;
+		}
+		if (p === "medium") {
+			return t.kbPriorityMedium;
+		}
+		return t.kbPriorityLow;
+	};
+
+	const isEmpty = missingEvidence.length === 0 && questions.length === 0;
+
+	return (
+		<section>
+			<ZoneHeader label={t.kbZoneAskNext} />
+			{isEmpty ? (
+				<p className="text-muted-foreground text-sm italic">
+					{t.kbAskNextEmpty}
+				</p>
+			) : (
+				<div className="space-y-4">
+					{missingEvidence.length > 0 && (
+						<div>
+							<p className="mb-1.5 text-muted-foreground text-xs">
+								{t.kbAskNextMissingEvidence}
+							</p>
+							<div className="space-y-1.5">
+								{missingEvidence.map((m) => (
+									<div
+										className={cn(
+											"flex items-start justify-between gap-2 border-l-2 py-1 pl-2",
+											priorityAccent(m.priority)
+										)}
+										key={m.text}
+									>
+										<div className="min-w-0">
+											<p className="text-sm">{m.text}</p>
+											<p className="truncate text-muted-foreground text-xs">
+												{t.kbForDiagnosis} {m.diagnoses.join(", ")}
+											</p>
+										</div>
+										<span
+											className={cn(
+												"shrink-0 font-medium text-xs",
+												priorityTextColor(m.priority)
+											)}
+										>
+											{priorityLabel(m.priority)}
+										</span>
+									</div>
+								))}
+							</div>
+						</div>
+					)}
+
+					{questions.length > 0 && (
+						<div>
+							<p className="mb-1.5 text-muted-foreground text-xs">
+								{t.kbAskNextQuestions}
+							</p>
+							<div className="space-y-1.5">
+								{questions.map((q) => (
+									<div
+										className={cn(
+											"flex items-start gap-2 border-l-2 py-1 pl-2",
+											q.status === "partial"
+												? "border-l-yellow-500"
+												: "border-l-border"
+										)}
+										key={q.id}
+									>
+										<span
+											className={cn(
+												"mt-0.5 shrink-0 text-xs",
+												q.status === "partial"
+													? "text-yellow-500"
+													: "text-muted-foreground"
+											)}
+											title={
+												q.status === "partial"
+													? t.kbStatusPartial
+													: t.kbStatusNotAsked
+											}
+										>
+											{q.status === "partial" ? "~" : "○"}
+										</span>
+										<div className="min-w-0">
+											<p className="text-sm">{q.question}</p>
+											<p className="text-muted-foreground text-xs uppercase tracking-wide">
+												{q.category}
+											</p>
+										</div>
+									</div>
+								))}
+							</div>
+						</div>
+					)}
+				</div>
+			)}
+		</section>
+	);
+}
+
+// ── FINDINGS ────────────────────────────────────────────────────────────────
+
+function FindingsZone({
+	kb,
+	newKeys,
+}: {
+	kb: KnowledgeBase;
+	newKeys: Set<string>;
+}) {
+	const t = useSettingsStore((s) => s.t);
+	return (
+		<section className="space-y-6">
+			<ZoneHeader label={t.kbZoneFindings} />
+
+			{/* Symptoms */}
+			<div>
+				<p className="mb-2 font-medium text-muted-foreground text-xs uppercase tracking-wide">
+					{t.kbFindingsSymptoms}
+				</p>
+				{kb.symptoms.length === 0 ? (
 					<p className="text-muted-foreground text-sm italic">
-						None extracted.
+						{t.kbSymptomsEmpty}
 					</p>
 				) : (
-					<div className="space-y-1.5">
+					<div className="space-y-1">
+						{kb.symptoms.map((s) => (
+							<SymptomRow
+								isNew={newKeys.has(`sym:${s.id ?? s.name}`)}
+								key={s.id ?? s.name}
+								symptom={s}
+							/>
+						))}
+					</div>
+				)}
+			</div>
+
+			{/* Clinical facts */}
+			<div>
+				<p className="mb-2 font-medium text-muted-foreground text-xs uppercase tracking-wide">
+					{t.kbFindingsFacts}
+				</p>
+				{kb.clinicalFacts.length === 0 ? (
+					<p className="text-muted-foreground text-sm italic">
+						{t.kbFactsEmpty}
+					</p>
+				) : (
+					<div className="grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-3 gap-y-1.5">
 						{kb.clinicalFacts.map((f) => (
-							<div
-								className="flex items-baseline justify-between border-border border-b border-dashed py-1.5 last:border-0"
-								key={f.key}
-							>
+							<div className="contents" key={f.key}>
 								<span className="text-muted-foreground text-xs uppercase tracking-wide">
 									{f.key}
 								</span>
-								<span className="text-sm">{f.value}</span>
+								<span className="flex items-baseline gap-1.5 text-sm tabular-nums">
+									<span className="min-w-0">{f.value}</span>
+									{f.source && (
+										<span className="shrink-0 text-[10px] text-muted-foreground">
+											{f.source}
+										</span>
+									)}
+								</span>
 							</div>
 						))}
 					</div>
 				)}
-			</CardContent>
-		</Card>
+			</div>
+
+			{/* Checklist progress */}
+			<ChecklistProgress kb={kb} />
+		</section>
+	);
+}
+
+function SymptomRow({ symptom, isNew }: { symptom: Symptom; isNew: boolean }) {
+	const t = useSettingsStore((s) => s.t);
+	return (
+		<EvidenceLink
+			ariaLabel={t.kbGoToEvidence}
+			className={cn(
+				"flex items-center gap-2 py-1 text-sm",
+				isNew && NEW_ROW_CLASS
+			)}
+			evidenceId={symptom.evidenceId}
+		>
+			<ConfidenceDot confidence={symptom.confidence} />
+			<span className="font-medium">{symptom.name}</span>
+			{symptom.severity && (
+				<span className="rounded border px-1.5 py-0 text-[10px] text-foreground">
+					{symptom.severity}
+				</span>
+			)}
+			{symptom.duration && (
+				<span className="text-muted-foreground text-xs">
+					· {symptom.duration}
+				</span>
+			)}
+			{symptom.notes && (
+				<span className="truncate text-muted-foreground/80 text-xs italic">
+					· {symptom.notes}
+				</span>
+			)}
+		</EvidenceLink>
+	);
+}
+
+function ChecklistProgress({ kb }: { kb: KnowledgeBase }) {
+	const t = useSettingsStore((s) => s.t);
+	const grouped = groupChecklist(kb.checklist);
+	const pct =
+		grouped.total === 0 ? 0 : (grouped.answered / grouped.total) * 100;
+	const progress = t.kbChecklistProgress
+		.replace("{answered}", String(grouped.answered))
+		.replace("{total}", String(grouped.total));
+
+	const answeredItems = kb.checklist.filter((c) => c.status === "answered");
+
+	return (
+		<div>
+			<div className="mb-1.5 flex items-baseline justify-between">
+				<p className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+					{t.kbFindingsChecklist}
+				</p>
+				<span className="text-muted-foreground text-xs tabular-nums">
+					{progress}
+				</span>
+			</div>
+			<div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+				<div
+					className="h-full bg-primary transition-all duration-500 motion-reduce:transition-none"
+					style={{ width: `${pct}%` }}
+				/>
+			</div>
+
+			{answeredItems.length > 0 && (
+				<details className="mt-2">
+					<summary className="cursor-pointer text-muted-foreground text-xs hover:text-foreground">
+						{t.kbShowAnswered} ({answeredItems.length})
+					</summary>
+					<div className="mt-1.5 space-y-1">
+						{answeredItems.map((c) => (
+							<AnsweredRow item={c} key={c.id} />
+						))}
+					</div>
+				</details>
+			)}
+		</div>
+	);
+}
+
+function AnsweredRow({ item }: { item: ChecklistItem }) {
+	const t = useSettingsStore((s) => s.t);
+	return (
+		<EvidenceLink
+			ariaLabel={t.kbGoToEvidence}
+			className="flex items-start gap-2 py-0.5"
+			evidenceId={item.evidenceId}
+		>
+			<span
+				className="mt-0.5 shrink-0 text-primary text-xs"
+				title={t.kbStatusAnswered}
+			>
+				✓
+			</span>
+			<div className="min-w-0 flex-1">
+				<p className="text-sm">{item.question}</p>
+				{item.answer && (
+					<p className="text-muted-foreground text-xs">{item.answer}</p>
+				)}
+			</div>
+		</EvidenceLink>
 	);
 }

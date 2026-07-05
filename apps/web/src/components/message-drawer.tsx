@@ -1,7 +1,8 @@
 "use client";
 
 import { AudioLines, Loader2, LogOut, Mic, MicOff } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEvidence } from "@/components/consultation/evidence-context";
 import { SessionPanel } from "@/components/session-panel";
 import { SettingsPanel } from "@/components/settings-panel";
 import { Button } from "@/components/ui/button";
@@ -55,6 +56,11 @@ function DrawerToolbar() {
 export function MessageDrawer() {
 	const [open, setOpen] = useState(true);
 	const bottomRef = useRef<HTMLDivElement>(null);
+	// Refs to each rendered segment, keyed by evidenceId, so the KB tab can ask
+	// us to scroll a specific segment into view via the evidence context.
+	const segmentRefs = useRef(new Map<string, HTMLDivElement | null>());
+
+	const { hoveredEvidenceId, registerScrollToEvidence } = useEvidence();
 
 	const transcriptSegments = useConsultationStore((s) => s.transcriptSegments);
 	const interimText = useConsultationStore((s) => s.interimText);
@@ -89,6 +95,30 @@ export function MessageDrawer() {
 	useEffect(() => {
 		bottomRef.current?.scrollIntoView({ behavior: "smooth" });
 	});
+
+	// Register how the KB tab (via the evidence context) scrolls a transcript
+	// segment into view. Opens the drawer if collapsed, then scrolls, honoring
+	// the user's reduced-motion preference.
+	const scrollToEvidence = useCallback((evidenceId: string) => {
+		setOpen(true);
+		const prefersReducedMotion =
+			typeof window !== "undefined" &&
+			window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+		const doScroll = () => {
+			const node = segmentRefs.current.get(evidenceId);
+			node?.scrollIntoView({
+				behavior: prefersReducedMotion ? "auto" : "smooth",
+				block: "center",
+			});
+		};
+		// Defer a frame so a just-opened drawer has layout to scroll to.
+		requestAnimationFrame(doScroll);
+	}, []);
+
+	useEffect(
+		() => registerScrollToEvidence(scrollToEvidence),
+		[registerScrollToEvidence, scrollToEvidence]
+	);
 
 	const hasContent = transcriptSegments.length > 0 || interimText;
 
@@ -138,10 +168,21 @@ export function MessageDrawer() {
 										const tags = seg.evidenceId
 											? (evidenceTagMap.get(seg.evidenceId) ?? [])
 											: [];
+										const isHighlighted =
+											!!seg.evidenceId && seg.evidenceId === hoveredEvidenceId;
 										return (
 											<div
-												className="group border-border border-b border-dashed py-2 last:border-0"
+												className={`group rounded border-border border-b border-dashed px-1.5 py-2 transition-colors duration-300 last:border-0 motion-reduce:transition-none ${
+													isHighlighted
+														? "bg-primary/10 ring-1 ring-primary/30"
+														: ""
+												}`}
 												key={seg.id ?? i}
+												ref={(node) => {
+													if (seg.evidenceId) {
+														segmentRefs.current.set(seg.evidenceId, node);
+													}
+												}}
 											>
 												<p className="text-sm leading-relaxed">{seg.text}</p>
 												<div className="grid grid-rows-[0fr] transition-all duration-200 group-hover:grid-rows-[1fr]">

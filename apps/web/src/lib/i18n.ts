@@ -94,6 +94,36 @@ const strings = {
 		planLabel: "Plan",
 		planPlaceholder:
 			"แผนการรักษา การสั่งยา การส่งตรวจเพิ่มเติม การนัดติดตาม คำแนะนำผู้ป่วย...",
+		// Knowledge Base tab
+		kbNoData: "ยังไม่มีข้อมูล",
+		kbNoDataHint: "เริ่มบันทึกเสียงเพื่อสร้างฐานความรู้",
+		kbLastUpdated: "อัปเดตล่าสุด",
+		// Zone eyebrow headers
+		kbZoneAssessment: "การประเมิน",
+		kbZoneAskNext: "สิ่งที่ควรถามต่อ",
+		kbZoneFindings: "สิ่งที่ตรวจพบ",
+		// Assessment
+		kbDifferentialsEmpty: "ยังไม่มีการวินิจฉัยแยกโรค",
+		// Ask Next
+		kbAskNextEmpty: "ไม่มีสิ่งที่ต้องถามหรือตรวจเพิ่มในขณะนี้",
+		kbAskNextMissingEvidence: "ข้อมูลที่ยังขาด",
+		kbAskNextQuestions: "คำถามที่ยังไม่ได้ถาม",
+		kbForDiagnosis: "สำหรับ",
+		// Findings
+		kbFindingsSymptoms: "อาการ",
+		kbFindingsFacts: "ข้อเท็จจริงทางคลินิก",
+		kbFindingsChecklist: "ความคืบหน้าการซักประวัติ",
+		kbSymptomsEmpty: "ยังไม่พบอาการ",
+		kbFactsEmpty: "ยังไม่พบข้อเท็จจริง",
+		kbShowAnswered: "แสดงรายการที่ตอบแล้ว",
+		kbChecklistProgress: "ตอบแล้ว {answered} จาก {total}",
+		kbStatusAnswered: "ตอบแล้ว",
+		kbStatusPartial: "ตอบบางส่วน",
+		kbStatusNotAsked: "ยังไม่ได้ถาม",
+		kbPriorityHigh: "สูง",
+		kbPriorityMedium: "ปานกลาง",
+		kbPriorityLow: "ต่ำ",
+		kbGoToEvidence: "ไปยังบทสนทนาที่เกี่ยวข้อง",
 		// SOAP summary
 		tabSoap: "SOAP",
 		soapTitle: "สรุป SOAP",
@@ -243,6 +273,36 @@ const strings = {
 		planLabel: "Plan",
 		planPlaceholder:
 			"Treatment plan, medications, further investigations, follow-up, patient instructions...",
+		// Knowledge Base tab
+		kbNoData: "No data yet",
+		kbNoDataHint: "Start recording to build the knowledge base",
+		kbLastUpdated: "Last updated",
+		// Zone eyebrow headers
+		kbZoneAssessment: "Assessment",
+		kbZoneAskNext: "Ask Next",
+		kbZoneFindings: "Findings",
+		// Assessment
+		kbDifferentialsEmpty: "None generated yet.",
+		// Ask Next
+		kbAskNextEmpty: "Nothing to ask or check right now.",
+		kbAskNextMissingEvidence: "Missing evidence",
+		kbAskNextQuestions: "Open questions",
+		kbForDiagnosis: "for",
+		// Findings
+		kbFindingsSymptoms: "Symptoms",
+		kbFindingsFacts: "Clinical Facts",
+		kbFindingsChecklist: "History-taking progress",
+		kbSymptomsEmpty: "None extracted.",
+		kbFactsEmpty: "None extracted.",
+		kbShowAnswered: "Show answered",
+		kbChecklistProgress: "{answered} of {total} answered",
+		kbStatusAnswered: "Answered",
+		kbStatusPartial: "Partial",
+		kbStatusNotAsked: "Not asked",
+		kbPriorityHigh: "High",
+		kbPriorityMedium: "Medium",
+		kbPriorityLow: "Low",
+		kbGoToEvidence: "Go to linked transcript entry",
 		// SOAP summary
 		tabSoap: "SOAP",
 		soapTitle: "SOAP Summary",

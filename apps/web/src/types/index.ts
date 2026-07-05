@@ -105,6 +105,23 @@ export const ConsultationStateSchema = z.object({
 	updatedAt: z.string(),
 });
 
+export const KnowledgeEntrySchema = z.object({
+	evidenceId: z.string(),
+	text: z.string(),
+	timestamp: z.string(),
+});
+
+export const KnowledgeBaseSchema = z.object({
+	sessionId: z.string().optional(),
+	entries: z.array(KnowledgeEntrySchema),
+	symptoms: z.array(SymptomSchema),
+	clinicalFacts: z.array(ClinicalFactSchema),
+	differentials: z.array(DifferentialDiagnosisSchema),
+	evidences: z.array(EvidenceSchema).optional(),
+	checklist: z.array(ChecklistItemSchema),
+	updatedAt: z.string(),
+});
+
 export const SessionCreateSchema = z.object({
 	patientId: z.string(),
 	patientName: z.string(),
@@ -135,6 +152,8 @@ export type ChecklistItem = z.infer<typeof ChecklistItemSchema>;
 export type SupportingEvidence = z.infer<typeof SupportingEvidenceSchema>;
 export type MissingEvidence = z.infer<typeof MissingEvidenceSchema>;
 export type DifferentialDiagnosis = z.infer<typeof DifferentialDiagnosisSchema>;
+export type KnowledgeEntry = z.infer<typeof KnowledgeEntrySchema>;
+export type KnowledgeBase = z.infer<typeof KnowledgeBaseSchema>;
 export type PatientInfo = z.infer<typeof PatientInfoSchema>;
 export type ConsultationState = z.infer<typeof ConsultationStateSchema>;
 export type SessionCreate = z.infer<typeof SessionCreateSchema>;
