@@ -48,6 +48,3 @@ coverage
 .cache
 tmp
 temp
-
-# Local config (not shared)
-/opencode.json
