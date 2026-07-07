@@ -26,6 +26,33 @@ Co-locate tests in a sibling `__tests__/` folder next to the source file (e.g. `
 
 **Always use `bun run test`, not `bun test`.** The test command is `bun run test` → `turbo test` → each app's `vitest run` (scoped to `src/**/*.test.ts`, with `vi.mock` and per-app `.env` loading). `bun test` invokes Bun's *separate native* runner, which ignores the vitest config and mocks and loads only the root env — so backend tests that transitively import `@mali-opd/env` fail env validation (`DATABASE_URL`/`BETTER_AUTH_SECRET`/`CORS_ORIGIN` undefined). This is a Bun quirk (`test` is a built-in subcommand and can't be rebound to the script), not a broken test.
 
+## Documentation Maintenance — LLM Flows (mandatory)
+
+`docs/flow/` is the authoritative source of truth for every LLM call path in the system (6 flows: transcription extraction, chat Q&A, SOAP generation, refine note, Whisper STT, LLM-judge eval). Each flow doc ends with a **"Files touched when this flow changes"** list — that is the canonical mapping from source file → doc.
+
+**Rule: every edit to an LLM-flow file MUST be accompanied by an update to the matching doc(s) under `docs/flow/`.** This is non-negotiable and applies to *any* kind of change — behavior, prompt wording, schema shape, model env var, retry/parse logic, merge strategy, route contract, or error handling. A change is not complete until the doc reflects the code.
+
+### What counts as an LLM-flow file
+
+If a file appears in *any* "Files touched when this flow changes" list in `docs/flow/`, it is in scope. Concretely, this covers (non-exhaustive — the per-flow lists win on conflict):
+
+- **Backend LLM core**: `apps/backend/src/services/llm.ts`, `services/llm-client.ts`, `services/knowledge-base.ts`, `services/consultation-store.ts`, `services/stt.ts`, `services/llm-judge.ts`, `services/eval-runner.ts`
+- **Prompts**: everything under `apps/backend/src/prompts/` — `builders.ts`, `render.ts`, `schemas.ts`, `parse-utils.ts`, and every `templates/*.hbs`
+- **Routes**: the LLM-touching route handlers in `apps/backend/src/routes/sessions.ts` (`/transcribe`, `/chat`, `/soap`, `/refine`, `/knowledge`), `routes/audio.ts` (`/transcribe-audio`), `routes/eval.ts` (`/eval/judge/:resultId`)
+- **Schemas**: `apps/backend/src/schemas/index.ts` (`AIResponse`, `TranscriptionResponseSchema`, `ChatInputSchema`, `SoapInputSchema`/`SoapResponseSchema`, `RefineNote*Schema`, `KnowledgeBase*Schema`) and `apps/backend/src/eval/types.ts`
+- **Frontend triggers/mergers**: `apps/web/src/store/consultation.ts` (`processTranscription`, `updateFromAI`), `store/merge.ts`, `store/settings.ts` (`llmLanguage`), `services/consultation.ts`, `services/stt.ts`, `lib/audio.ts`, and the components that fire LLM calls (`chat-drawer.tsx`, `soap-tab.tsx`, `doctor-note-tab.tsx`)
+- **Env**: `packages/env/src/backend.ts` (`PUBLIC_OPENROUTER_MODEL`, `PUBLIC_STT_MODEL`, `OPENROUTER_API_KEY`) and `packages/env/src/web.ts` (`NEXT_PUBLIC_STT_PROVIDER`, `NEXT_PUBLIC_MOCK_MODE`)
+
+### How to satisfy the rule
+
+1. Identify which flow(s) the edited file belongs to (check each doc's "Files touched" list, or `docs/flow/README.md`).
+2. Update the matching `docs/flow/NN-*.md` doc — refresh `file:line` references, the prompt construction description, LLM call parameters, response parsing, output effect, and error handling so they match the new code.
+3. If the change is cross-cutting (e.g. `buildKnowledgeBaseContext`, model env var, `parseLLMJson`), also update `docs/flow/shared-infrastructure.md`.
+4. If the change alters the system diagram or adds/removes a flow, update `docs/flow/README.md`.
+5. If you add a *new* LLM call path (a 7th flow), create `docs/flow/07-*.md`, add it to the table in `docs/flow/README.md`, and add its source files to the list above.
+
+**Do not skip this step, even for "small" or "obvious" changes.** Stale flow docs are worse than no docs because they actively mislead. If you are unsure which doc to touch, update `docs/flow/shared-infrastructure.md` and call it out in your commit message.
+
 ## Commands
 
 ```bash
@@ -98,6 +125,8 @@ All AI calls go through OpenRouter via the OpenAI SDK (`openai` package) with `b
 Scalar API docs available at `/v1/docs`.
 
 **Prompt architecture**: `src/prompts/` contains structured prompt builders (`builders.ts`), template rendering (`render.ts`), and response schemas (`schemas.ts`). `src/services/llm.ts` orchestrates LLM calls for transcription, chat, SOAP, and refine. `src/services/knowledge-base.ts` manages the in-memory clinical knowledge base (checklist, default items).
+
+> **Authoritative LLM flow docs**: every LLM call path is documented under `docs/flow/` (6 flows + shared infrastructure). Editing any LLM-flow file requires updating the matching doc there — see the **"Documentation Maintenance — LLM Flows"** section above for the full rule and file list.
 
 **Persistence**: Patients and sessions are stored in Supabase PostgreSQL via Prisma (`packages/db`). Knowledge base state is ephemeral (in-memory), rehydrated from DB on demand when a session is accessed.
 
