@@ -8,7 +8,9 @@
     "start": "next start",
     "check-types": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "copy:vad": "node scripts/copy-vad-assets.mjs",
+    "postinstall": "node scripts/copy-vad-assets.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.0.0",
@@ -21,6 +23,7 @@
     "@lexical/utils": "^0.45.0",
     "@mali-opd/auth": "workspace:*",
     "@mali-opd/env": "workspace:*",
+    "@mali-opd/vad": "workspace:*",
     "babel-plugin-react-compiler": "^1.0.0",
     "better-auth": "catalog:",
     "class-variance-authority": "^0.7.1",
@@ -30,6 +33,7 @@
     "lucide-react": "^0.546.0",
     "next": "^16.1.1",
     "next-themes": "^0.4.6",
+    "onnxruntime-web": "1.17.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
     "react-resizable-panels": "^4.6.5",

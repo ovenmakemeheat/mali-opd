@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { config } from "@/lib/config";
+import type { VadState } from "@/lib/vad";
 import {
 	createConsultationSession,
 	endConsultationSession,
@@ -62,6 +63,7 @@ interface ConsultationStore {
 	toggleRecording: () => void;
 	transcriptSegments: TranscriptSegment[];
 	updateFromAI: (response: AIResponse) => void;
+	vadState: VadState;
 }
 
 const initialState = {
@@ -81,6 +83,7 @@ const initialState = {
 	processingStage: null,
 	error: null,
 	sttProvider: config.NEXT_PUBLIC_STT_PROVIDER,
+	vadState: "idle" as VadState,
 };
 
 interface SpeechRecEvent {
@@ -242,7 +245,7 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 			// Whisper
 			whisperSession?.stop();
 			whisperSession = null;
-			set({ isRecording: false, interimText: "" });
+			set({ isRecording: false, interimText: "", vadState: "idle" });
 			return;
 		}
 
@@ -276,22 +279,41 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 
 		// --- START: Whisper path ---
 		if (activeProvider === "whisper") {
+			const vadEnabled = useSettingsStore.getState().vadEnabled;
 			set({ isRecording: true });
-			startWhisperRecording({
-				onTranscript: (text) => {
-					get().addTranscriptSegment({
-						id: `ts_${Date.now()}`,
-						text,
-						timestamp: new Date().toISOString(),
-					});
-					get().processTranscription(text);
-				},
-				onInterim: (text) => set({ interimText: text }),
-				onError: (msg) => {
-					set({ error: msg, isRecording: false });
-					whisperSession = null;
-				},
-			})
+
+			type RecordingStarter = (callbacks: {
+				onTranscript: (text: string) => void;
+				onInterim: (text: string) => void;
+				onError: (msg: string) => void;
+				onState?: (state: VadState) => void;
+			}) => Promise<WhisperSession>;
+
+			const startFn: Promise<RecordingStarter> = vadEnabled
+				? import("@/lib/vad").then(
+						(m) => m.startVadRecording as RecordingStarter
+					)
+				: Promise.resolve(startWhisperRecording as unknown as RecordingStarter);
+
+			startFn
+				.then((startRecording) =>
+					startRecording({
+						onTranscript: (text) => {
+							get().addTranscriptSegment({
+								id: `ts_${Date.now()}`,
+								text,
+								timestamp: new Date().toISOString(),
+							});
+							get().processTranscription(text);
+						},
+						onInterim: (text) => set({ interimText: text }),
+						onError: (msg) => {
+							set({ error: msg, isRecording: false, vadState: "idle" });
+							whisperSession = null;
+						},
+						onState: (state) => set({ vadState: state }),
+					})
+				)
 				.then((session) => {
 					whisperSession = session;
 				})

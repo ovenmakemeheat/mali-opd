@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import type { Lang } from "@/lib/i18n";
 import { useSettingsStore } from "@/store/settings";
 import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
 
 function LangToggle({
 	value,
@@ -36,8 +37,10 @@ export function SettingsTab() {
 	const {
 		uiLanguage,
 		llmLanguage,
+		vadEnabled,
 		setUiLanguage,
 		setLlmLanguage,
+		setVadEnabled,
 		setShowSettingsTab,
 		t,
 	} = useSettingsStore();
@@ -77,6 +80,18 @@ export function SettingsTab() {
 							</p>
 						</div>
 						<LangToggle onChange={setLlmLanguage} value={llmLanguage} />
+					</div>
+					<div className="flex items-center justify-between">
+						<div>
+							<p className="font-medium text-sm">{t.vadEnabled}</p>
+							<p className="text-muted-foreground text-xs">
+								{t.vadDescription}
+							</p>
+						</div>
+						<Checkbox
+							checked={vadEnabled}
+							onCheckedChange={(checked) => setVadEnabled(!!checked)}
+						/>
 					</div>
 					<div className="text-muted-foreground text-xs">{t.chromeCaution}</div>
 				</div>

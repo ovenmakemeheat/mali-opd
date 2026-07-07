@@ -6,6 +6,7 @@ import { useEvidence } from "@/components/consultation/evidence-context";
 import { SessionPanel } from "@/components/session-panel";
 import { SettingsPanel } from "@/components/settings-panel";
 import { Button } from "@/components/ui/button";
+import { VadVisualizer, vadStateLabelKey } from "@/components/vad-visualizer";
 import { MOCKUP_MODE } from "@/lib/config";
 import { useAuthStore } from "@/store/auth";
 import { useConsultationStore } from "@/store/consultation";
@@ -73,8 +74,14 @@ export function MessageDrawer() {
 	const sttProvider = useConsultationStore((s) => s.sttProvider);
 	const setSttProvider = useConsultationStore((s) => s.setSttProvider);
 	const processingStage = useConsultationStore((s) => s.processingStage);
+	const vadState = useConsultationStore((s) => s.vadState);
 	const t = useSettingsStore((s) => s.t);
+	const vadEnabled = useSettingsStore((s) => s.vadEnabled);
 	const hasSession = !!sessionId;
+	const isVadActive = isRecording && sttProvider === "whisper" && vadEnabled;
+	const vadLabel =
+		isVadActive && vadState !== "idle" ? t[vadStateLabelKey(vadState)] : null;
+	const statusLine = processingStage ?? vadLabel;
 
 	// Build a map: evidenceId -> diagnosis names that cite it as supporting evidence
 	const evidenceTagMap = useMemo(() => {
@@ -228,6 +235,8 @@ export function MessageDrawer() {
 
 									<div ref={bottomRef} />
 								</div>
+							) : isVadActive ? (
+								<VadVisualizer />
 							) : (
 								<p className="text-muted-foreground text-sm italic">
 									{!hasSession
@@ -239,10 +248,10 @@ export function MessageDrawer() {
 							)}
 						</div>
 
-						{processingStage && (
+						{statusLine && (
 							<div className="border-t px-3 py-1.5">
 								<p className="animate-pulse text-muted-foreground/70 text-xs">
-									{processingStage}
+									{statusLine}
 								</p>
 							</div>
 						)}
@@ -255,7 +264,9 @@ export function MessageDrawer() {
 
 						{/* STT provider selector */}
 						<div className="flex items-center justify-between border-t px-3 py-2">
-							{isRecording ? (
+							{isVadActive ? (
+								<VadVisualizer compact />
+							) : isRecording ? (
 								<div className="flex items-center gap-1.5">
 									<span className="h-1.5 w-1.5 animate-pulse rounded-full bg-destructive" />
 									<span className="text-muted-foreground text-xs">
