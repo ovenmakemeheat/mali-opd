@@ -2,6 +2,7 @@
 
 import { ChatDrawer } from "@/components/chat-drawer";
 import { EvidenceProvider } from "@/components/consultation/evidence-context";
+import { ConsultationSkeleton } from "@/components/consultation-skeleton";
 import { DoctorNoteTab } from "@/components/doctor-note-tab";
 import { DynamicSection } from "@/components/dynamic-section";
 import { KnowledgeBaseTab } from "@/components/knowledge-base-tab";
@@ -57,8 +58,10 @@ function ConsultationTabs() {
 
 export function ConsultationLayout() {
 	const sessionId = useConsultationStore((s) => s.sessionId);
+	const isProcessing = useConsultationStore((s) => s.isProcessing);
 	const showSettingsTab = useSettingsStore((s) => s.showSettingsTab);
 	const hasSession = !!sessionId;
+	const isCreatingSession = isProcessing && !hasSession;
 
 	return (
 		<EvidenceProvider>
@@ -67,6 +70,8 @@ export function ConsultationLayout() {
 				<div className="flex max-h-full min-h-0 flex-1 flex-col px-4 py-1">
 					{showSettingsTab ? (
 						<SettingsTab />
+					) : isCreatingSession ? (
+						<ConsultationSkeleton />
 					) : hasSession ? (
 						<ConsultationTabs />
 					) : (

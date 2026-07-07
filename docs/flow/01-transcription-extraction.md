@@ -12,7 +12,7 @@ shapes, and merge strategies this flow relies on.
 
 ```
 STT onTranscript callback
-  └─ apps/web/src/store/consultation.ts:174   useConsultationStore.processTranscription(text)
+  └─ apps/web/src/store/consultation.ts:196   useConsultationStore.processTranscription(text)
        └─ apps/web/src/services/index.ts:51    processTranscription()
             └─ apps/web/src/services/consultation.ts:34  apiProcessTranscription()
                  └─ POST /v1/sessions/:id/transcribe
@@ -114,9 +114,9 @@ Back in `processTranscriptionUnqueued` (`consultation-store.ts:299`):
    new evidence.
 4. State is persisted to Prisma at `:373` (evidences, transcriptSegments,
    symptoms, clinicalFacts, checklist, differentials, suggestedQuestions).
-5. Frontend `updateFromAI()` (`store/consultation.ts:387`) merges the response
+5. Frontend `updateFromAI()` (`store/consultation.ts:415`) merges the response
    into Zustand. The last transcript segment also has its `evidenceId` patched
-   in (`consultation.ts:190`) so transcript bubbles can show evidence tags.
+   in (`consultation.ts:212`) so transcript bubbles can show evidence tags.
 
 ## Error handling
 

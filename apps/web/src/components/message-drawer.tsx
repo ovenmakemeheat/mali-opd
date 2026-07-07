@@ -67,12 +67,14 @@ export function MessageDrawer() {
 	const isRecording = useConsultationStore((s) => s.isRecording);
 	const isProcessing = useConsultationStore((s) => s.isProcessing);
 	const toggleRecording = useConsultationStore((s) => s.toggleRecording);
+	const sessionId = useConsultationStore((s) => s.sessionId);
 	const differentials = useConsultationStore((s) => s.differentials);
 	const error = useConsultationStore((s) => s.error);
 	const sttProvider = useConsultationStore((s) => s.sttProvider);
 	const setSttProvider = useConsultationStore((s) => s.setSttProvider);
 	const processingStage = useConsultationStore((s) => s.processingStage);
 	const t = useSettingsStore((s) => s.t);
+	const hasSession = !!sessionId;
 
 	// Build a map: evidenceId -> diagnosis names that cite it as supporting evidence
 	const evidenceTagMap = useMemo(() => {
@@ -143,13 +145,14 @@ export function MessageDrawer() {
 								aria-label={
 									isRecording ? t.stop + " recording" : t.record + " recording"
 								}
-								className={`flex items-center gap-1.5 rounded px-2 py-1 text-xs transition-colors disabled:opacity-50 ${
+								className={`flex items-center gap-1.5 rounded px-2 py-1 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
 									isRecording
 										? "bg-destructive/10 text-destructive hover:bg-destructive/20"
 										: "bg-primary/10 text-primary hover:bg-primary/20"
 								}`}
-								disabled={isProcessing}
+								disabled={isProcessing || !hasSession}
 								onClick={toggleRecording}
+								title={!hasSession ? t.transcriptDisabled : undefined}
 								type="button"
 							>
 								{isProcessing && <Loader2 className="size-3 animate-spin" />}
@@ -227,7 +230,11 @@ export function MessageDrawer() {
 								</div>
 							) : (
 								<p className="text-muted-foreground text-sm italic">
-									{isRecording ? t.listening : t.pressRecord}
+									{!hasSession
+										? t.transcriptDisabled
+										: isRecording
+											? t.listening
+											: t.pressRecord}
 								</p>
 							)}
 						</div>
@@ -261,8 +268,8 @@ export function MessageDrawer() {
 								</span>
 							)}
 							<select
-								className="rounded border border-border bg-background px-2 py-0.5 text-foreground text-xs disabled:opacity-50"
-								disabled={isRecording}
+								className="rounded border border-border bg-background px-2 py-0.5 text-foreground text-xs disabled:cursor-not-allowed disabled:opacity-50"
+								disabled={isRecording || !hasSession}
 								onChange={(e) =>
 									setSttProvider(
 										e.target.value as "webspeech" | "whisper" | "hybrid"

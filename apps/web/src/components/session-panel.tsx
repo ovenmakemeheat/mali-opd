@@ -1,6 +1,14 @@
 "use client";
 
-import { Clock, Eye, MoreHorizontal, Pencil, Plus, User } from "lucide-react";
+import {
+	Clock,
+	Eye,
+	Loader2,
+	MoreHorizontal,
+	Pencil,
+	Plus,
+	User,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
 	DropdownMenu,
@@ -102,9 +110,11 @@ function SessionDetail({
 function NewSessionForm({
 	onSubmit,
 	onCancel,
+	isSubmitting,
 }: {
 	onSubmit: (name: string) => void;
 	onCancel: () => void;
+	isSubmitting?: boolean;
 }) {
 	const t = useSettingsStore((s) => s.t);
 	const [name, setName] = useState("");
@@ -116,7 +126,7 @@ function NewSessionForm({
 
 	const handleSubmit = () => {
 		const trimmed = name.trim();
-		if (trimmed) {
+		if (trimmed && !isSubmitting) {
 			onSubmit(trimmed);
 		}
 	};
@@ -125,6 +135,7 @@ function NewSessionForm({
 		<div className="border-b px-2 py-2">
 			<Input
 				className="mb-1.5 h-7 text-xs"
+				disabled={isSubmitting}
 				onChange={(e) => setName(e.target.value)}
 				onKeyDown={(e) => {
 					if (e.key === "Enter") handleSubmit();
@@ -135,15 +146,21 @@ function NewSessionForm({
 				value={name}
 			/>
 			<div className="flex justify-end gap-1">
-				<Button onClick={onCancel} size="sm" variant="ghost">
+				<Button
+					disabled={isSubmitting}
+					onClick={onCancel}
+					size="sm"
+					variant="ghost"
+				>
 					{t.cancel}
 				</Button>
 				<Button
-					disabled={!name.trim()}
+					disabled={!name.trim() || isSubmitting}
 					onClick={handleSubmit}
 					size="sm"
 					variant="default"
 				>
+					{isSubmitting && <Loader2 className="mr-1 size-3 animate-spin" />}
 					{t.create}
 				</Button>
 			</div>
@@ -154,6 +171,7 @@ function NewSessionForm({
 function SessionItem({
 	session,
 	isCurrent,
+	isSwitching,
 	onSelect,
 	onShowDetail,
 	onRename,
@@ -161,6 +179,7 @@ function SessionItem({
 }: {
 	session: SessionSummary;
 	isCurrent: boolean;
+	isSwitching?: boolean;
 	onSelect: () => void;
 	onShowDetail: () => void;
 	onRename: (name: string) => void;
@@ -194,12 +213,17 @@ function SessionItem({
 			}`}
 		>
 			<button
-				className="flex min-w-0 flex-1 items-center gap-2 text-left"
+				className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:opacity-50"
+				disabled={isSwitching}
 				onClick={onSelect}
 				ref={currentRef}
 				type="button"
 			>
-				<User className="size-3 shrink-0 opacity-50" />
+				{isSwitching ? (
+					<Loader2 className="size-3 shrink-0 animate-spin opacity-70" />
+				) : (
+					<User className="size-3 shrink-0 opacity-50" />
+				)}
 				<div className="min-w-0 flex-1">
 					{renaming ? (
 						<Input
@@ -267,6 +291,8 @@ export function SessionPanel() {
 	const [sessions, setSessions] = useState<SessionSummary[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [showNewForm, setShowNewForm] = useState(false);
+	const [submitting, setSubmitting] = useState(false);
+	const [switchingId, setSwitchingId] = useState<string | null>(null);
 	const [detailSession, setDetailSession] = useState<SessionSummary | null>(
 		null
 	);
@@ -286,23 +312,38 @@ export function SessionPanel() {
 	}, [loading, currentSessionId]);
 
 	const handleSelect = async (sessionId: string) => {
-		if (sessionId === currentSessionId) return;
-		const ok = await restoreSession(sessionId);
-		if (ok) {
-			window.history.replaceState(null, "", `/consultation/${sessionId}`);
+		if (sessionId === currentSessionId || switchingId) return;
+		setSwitchingId(sessionId);
+		try {
+			const ok = await restoreSession(sessionId);
+			if (ok) {
+				window.history.replaceState(null, "", `/consultation/${sessionId}`);
+			}
+		} finally {
+			setSwitchingId(null);
 		}
 	};
 
 	const handleNewSession = async (name: string) => {
-		await startSession({ id: "", name, age: null, gender: null, history: [] });
-		setShowNewForm(false);
-		// Update URL to the new session
-		const newId = useConsultationStore.getState().sessionId;
-		if (newId) {
-			window.history.replaceState(null, "", `/consultation/${newId}`);
+		setSubmitting(true);
+		try {
+			await startSession({
+				id: "",
+				name,
+				age: null,
+				gender: null,
+				history: [],
+			});
+			setShowNewForm(false);
+			const newId = useConsultationStore.getState().sessionId;
+			if (newId) {
+				window.history.replaceState(null, "", `/consultation/${newId}`);
+			}
+			const updated = await getSessionList().catch(() => []);
+			setSessions(updated);
+		} finally {
+			setSubmitting(false);
 		}
-		const updated = await getSessionList().catch(() => []);
-		setSessions(updated);
 	};
 
 	const handleRename = (sessionId: string, name: string) => {
@@ -328,7 +369,12 @@ export function SessionPanel() {
 		<div className="flex h-full flex-col overflow-hidden">
 			<div className="flex items-center justify-between border-b px-3 py-2">
 				<span className="font-medium text-sm">{t.sessions}</span>
-				<Button onClick={() => setShowNewForm(true)} size="sm" variant="ghost">
+				<Button
+					disabled={submitting}
+					onClick={() => setShowNewForm(true)}
+					size="sm"
+					variant="ghost"
+				>
 					<Plus className="size-3.5" />
 					<span className="ml-1">{t.newSession}</span>
 				</Button>
@@ -336,6 +382,7 @@ export function SessionPanel() {
 
 			{showNewForm && (
 				<NewSessionForm
+					isSubmitting={submitting}
 					onCancel={() => setShowNewForm(false)}
 					onSubmit={handleNewSession}
 				/>
@@ -369,6 +416,7 @@ export function SessionPanel() {
 								<SessionItem
 									currentRef={isCurrent ? currentRef : undefined}
 									isCurrent={isCurrent}
+									isSwitching={switchingId === s.sessionId}
 									key={s.sessionId}
 									onRename={(name) => handleRename(s.sessionId, name)}
 									onSelect={() => handleSelect(s.sessionId)}

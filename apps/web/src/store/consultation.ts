@@ -119,7 +119,18 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 	setSttProvider: (provider) => set({ sttProvider: provider }),
 
 	startSession: async (patient) => {
-		set({ isProcessing: true, error: null });
+		stoppingIntentionally = true;
+		recognition?.stop();
+		recognition = null;
+		whisperSession?.stop();
+		whisperSession = null;
+		set({
+			isProcessing: true,
+			error: null,
+			isRecording: false,
+			interimText: "",
+			processingStage: null,
+		});
 		try {
 			const state = await createConsultationSession(patient);
 			set({
@@ -129,6 +140,12 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 				symptoms: state.symptoms,
 				checklist: state.checklist,
 				differentials: state.differentials,
+				clinicalFacts: state.clinicalFacts,
+				transcriptSegments: state.transcriptSegments,
+				suggestedQuestions: state.suggestedQuestions,
+				interimText: "",
+				isRecording: false,
+				processingStage: null,
 				phase: "consultation",
 				isProcessing: false,
 			});
@@ -147,6 +164,7 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 	},
 
 	restoreSession: async (sessionId) => {
+		set({ isProcessing: true, error: null });
 		try {
 			const { getSession: fetchSession } = await import(
 				"@/services/consultation"
@@ -164,9 +182,11 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 				suggestedQuestions: state.suggestedQuestions,
 				phase: "consultation",
 				error: null,
+				isProcessing: false,
 			});
 			return true;
 		} catch {
+			set({ isProcessing: false });
 			return false;
 		}
 	},
@@ -211,7 +231,7 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 	},
 
 	toggleRecording: () => {
-		const { isRecording } = get();
+		const { isRecording, sessionId } = get();
 
 		// --- STOP ---
 		if (isRecording) {
@@ -223,6 +243,11 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 			whisperSession?.stop();
 			whisperSession = null;
 			set({ isRecording: false, interimText: "" });
+			return;
+		}
+
+		if (!sessionId) {
+			set({ error: "Start or select a session before recording." });
 			return;
 		}
 

@@ -13,7 +13,6 @@ export default function ConsultationPage() {
 	const router = useRouter();
 	const [mounted, setMounted] = useState(false);
 	const sessionId = useConsultationStore((s) => s.sessionId);
-	const phase = useConsultationStore((s) => s.phase);
 	const loadSession = useConsultationStore((s) => s.loadSession);
 	const restoreSession = useConsultationStore((s) => s.restoreSession);
 	const updateFromAI = useConsultationStore((s) => s.updateFromAI);
@@ -76,7 +75,7 @@ export default function ConsultationPage() {
 		addTranscriptSegment,
 	]);
 
-	if (!mounted || !sessionId || phase === "start") {
+	if (!mounted) {
 		return null;
 	}
 
