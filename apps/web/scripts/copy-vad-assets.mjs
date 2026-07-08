@@ -1,9 +1,4 @@
-import {
-	copyFileSync,
-	existsSync,
-	mkdirSync,
-	readdirSync,
-} from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,11 +19,7 @@ mkdirSync(onnxDest, { recursive: true });
 
 let count = 0;
 for (const name of readdirSync(ortDist)) {
-	if (
-		name.endsWith(".wasm") ||
-		name.endsWith(".mjs") ||
-		name.endsWith(".js")
-	) {
+	if (name.endsWith(".wasm") || name.endsWith(".mjs") || name.endsWith(".js")) {
 		copyFileSync(join(ortDist, name), join(onnxDest, name));
 		count++;
 	}
