@@ -3,6 +3,7 @@ import { MOCKUP_MODE } from "@/lib/config";
 import type {
 	AIResponse,
 	ConsultationState,
+	KnowledgeBase,
 	PatientInfo,
 	SessionCreate,
 	TranscriptionInput,
@@ -11,6 +12,7 @@ import type { SessionSummary } from "./consultation";
 import {
 	createPatient as apiCreatePatient,
 	deletePatient as apiDeletePatient,
+	getKnowledgeBase as apiGetKnowledgeBase,
 	listSessions as apiListSessions,
 	processTranscription as apiProcessTranscription,
 	updatePatient as apiUpdatePatient,
@@ -23,6 +25,7 @@ import {
 } from "./consultation";
 import {
 	createMockSession,
+	getMockKnowledgeBase,
 	getMockPatients,
 	processMockTranscription,
 } from "./mock";
@@ -137,6 +140,13 @@ export function removePatient(patientId: string): Promise<{ status: string }> {
 		return Promise.resolve({ status: "deleted" });
 	}
 	return apiDeletePatient(patientId);
+}
+
+export function getKnowledgeBase(sessionId: string): Promise<KnowledgeBase> {
+	if (MOCKUP_MODE) {
+		return getMockKnowledgeBase();
+	}
+	return apiGetKnowledgeBase(sessionId);
 }
 
 export type { SessionSummary };

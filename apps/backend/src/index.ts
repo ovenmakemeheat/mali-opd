@@ -5,13 +5,15 @@ import { Scalar } from "@scalar/hono-api-reference";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
+import { type AuthVariables, authMiddleware } from "./middleware/auth";
 import { audioRouter } from "./routes/audio";
 import { authRouter } from "./routes/auth";
+import { evalRouter } from "./routes/eval";
 import { healthRouter } from "./routes/health";
 import { patientsRouter } from "./routes/patients";
 import { sessionsRouter } from "./routes/sessions";
 
-const api = new OpenAPIHono().basePath("/v1");
+const api = new OpenAPIHono<{ Variables: AuthVariables }>().basePath("/v1");
 const app = new Hono();
 
 app.get("/", (c) => c.text("Mali OPD API is running."));
@@ -34,11 +36,24 @@ app.use(
 // Auth handler (before OpenAPIHono routes)
 app.route("/v1/auth", authRouter);
 
+// Require an authenticated Better Auth session for all data + AI routes.
+// `/health` stays public (liveness probe) and `/v1/auth/*` is mounted on the
+// raw `app` above, so neither is routed through this middleware.
+// `/eval` is a dev-only tool with no per-user data and is intentionally left
+// public so the eval dashboard keeps working without a login.
+api.use("/patients", authMiddleware);
+api.use("/patients/*", authMiddleware);
+api.use("/sessions", authMiddleware);
+api.use("/sessions/*", authMiddleware);
+api.use("/transcribe-audio", authMiddleware);
+api.use("/transcribe-audio/*", authMiddleware);
+
 // Mount routers
 api.route("/health", healthRouter);
 api.route("/patients", patientsRouter);
 api.route("/sessions", sessionsRouter);
 api.route("/transcribe-audio", audioRouter);
+api.route("/eval", evalRouter);
 
 // OpenAPI Spec — merge Hono routes + Better Auth schema
 const TAG_DEFINITIONS = [

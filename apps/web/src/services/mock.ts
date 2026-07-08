@@ -1,9 +1,11 @@
 import type {
 	AIResponse,
 	ChecklistItem,
+	ClinicalFact,
 	ConsultationState,
 	DifferentialDiagnosis,
 	Evidence,
+	KnowledgeBase,
 	PatientInfo,
 	Symptom,
 } from "@/types";
@@ -198,6 +200,27 @@ const MOCK_DIFFERENTIALS: DifferentialDiagnosis[] = [
 	},
 ];
 
+const MOCK_CLINICAL_FACTS: ClinicalFact[] = [
+	{
+		key: "blood_pressure",
+		value: "148/92 mmHg",
+		source: "exam",
+		confidence: 0.95,
+	},
+	{
+		key: "smoking",
+		value: "Former smoker, quit 5 years ago",
+		source: "history",
+		confidence: 0.7,
+	},
+	{
+		key: "family_history",
+		value: "Father had MI at age 55",
+		source: "conversation",
+		confidence: 0.6,
+	},
+];
+
 const MOCK_SUGGESTED_QUESTIONS = [
 	"RED FLAG: Ask if pain radiates to the jaw, neck, or back",
 	"Ask about associated symptoms: nausea, sweating, shortness of breath",
@@ -278,6 +301,25 @@ export function getMockConsultationState(): ConsultationState {
 		],
 		suggestedQuestions: MOCK_SUGGESTED_QUESTIONS,
 		createdAt: now,
+		updatedAt: now,
+	};
+}
+
+export async function getMockKnowledgeBase(): Promise<KnowledgeBase> {
+	await delay(300);
+	const now = new Date().toISOString();
+	return {
+		sessionId: "mock_session",
+		entries: MOCK_EVIDENCES.map((e) => ({
+			evidenceId: e.id,
+			text: e.text,
+			timestamp: e.timestamp ?? now,
+		})),
+		symptoms: MOCK_SYMPTOMS,
+		clinicalFacts: MOCK_CLINICAL_FACTS,
+		differentials: MOCK_DIFFERENTIALS,
+		evidences: MOCK_EVIDENCES,
+		checklist: MOCK_CHECKLIST,
 		updatedAt: now,
 	};
 }

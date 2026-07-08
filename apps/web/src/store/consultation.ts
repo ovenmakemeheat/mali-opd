@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { config } from "@/lib/config";
+import type { VadState } from "@/lib/vad";
 import {
 	createConsultationSession,
 	endConsultationSession,
@@ -7,6 +8,13 @@ import {
 } from "@/services";
 import type { WhisperSession } from "@/services/stt";
 import { startHybridRecording, startWhisperRecording } from "@/services/stt";
+import {
+	mergeChecklist,
+	mergeClinicalFacts,
+	mergeEvidences,
+	mergeSymptoms,
+	preferNonEmpty,
+} from "@/store/merge";
 import { useSettingsStore } from "@/store/settings";
 import type {
 	AIResponse,
@@ -55,6 +63,7 @@ interface ConsultationStore {
 	toggleRecording: () => void;
 	transcriptSegments: TranscriptSegment[];
 	updateFromAI: (response: AIResponse) => void;
+	vadState: VadState;
 }
 
 const initialState = {
@@ -74,6 +83,7 @@ const initialState = {
 	processingStage: null,
 	error: null,
 	sttProvider: config.NEXT_PUBLIC_STT_PROVIDER,
+	vadState: "idle" as VadState,
 };
 
 interface SpeechRecEvent {
@@ -112,7 +122,18 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 	setSttProvider: (provider) => set({ sttProvider: provider }),
 
 	startSession: async (patient) => {
-		set({ isProcessing: true, error: null });
+		stoppingIntentionally = true;
+		recognition?.stop();
+		recognition = null;
+		whisperSession?.stop();
+		whisperSession = null;
+		set({
+			isProcessing: true,
+			error: null,
+			isRecording: false,
+			interimText: "",
+			processingStage: null,
+		});
 		try {
 			const state = await createConsultationSession(patient);
 			set({
@@ -122,6 +143,12 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 				symptoms: state.symptoms,
 				checklist: state.checklist,
 				differentials: state.differentials,
+				clinicalFacts: state.clinicalFacts,
+				transcriptSegments: state.transcriptSegments,
+				suggestedQuestions: state.suggestedQuestions,
+				interimText: "",
+				isRecording: false,
+				processingStage: null,
 				phase: "consultation",
 				isProcessing: false,
 			});
@@ -140,6 +167,7 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 	},
 
 	restoreSession: async (sessionId) => {
+		set({ isProcessing: true, error: null });
 		try {
 			const { getSession: fetchSession } = await import(
 				"@/services/consultation"
@@ -157,9 +185,11 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 				suggestedQuestions: state.suggestedQuestions,
 				phase: "consultation",
 				error: null,
+				isProcessing: false,
 			});
 			return true;
 		} catch {
+			set({ isProcessing: false });
 			return false;
 		}
 	},
@@ -204,7 +234,7 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 	},
 
 	toggleRecording: () => {
-		const { isRecording } = get();
+		const { isRecording, sessionId } = get();
 
 		// --- STOP ---
 		if (isRecording) {
@@ -215,7 +245,12 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 			// Whisper
 			whisperSession?.stop();
 			whisperSession = null;
-			set({ isRecording: false, interimText: "" });
+			set({ isRecording: false, interimText: "", vadState: "idle" });
+			return;
+		}
+
+		if (!sessionId) {
+			set({ error: "Start or select a session before recording." });
 			return;
 		}
 
@@ -244,22 +279,41 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 
 		// --- START: Whisper path ---
 		if (activeProvider === "whisper") {
+			const vadEnabled = useSettingsStore.getState().vadEnabled;
 			set({ isRecording: true });
-			startWhisperRecording({
-				onTranscript: (text) => {
-					get().addTranscriptSegment({
-						id: `ts_${Date.now()}`,
-						text,
-						timestamp: new Date().toISOString(),
-					});
-					get().processTranscription(text);
-				},
-				onInterim: (text) => set({ interimText: text }),
-				onError: (msg) => {
-					set({ error: msg, isRecording: false });
-					whisperSession = null;
-				},
-			})
+
+			type RecordingStarter = (callbacks: {
+				onTranscript: (text: string) => void;
+				onInterim: (text: string) => void;
+				onError: (msg: string) => void;
+				onState?: (state: VadState) => void;
+			}) => Promise<WhisperSession>;
+
+			const startFn: Promise<RecordingStarter> = vadEnabled
+				? import("@/lib/vad").then(
+						(m) => m.startVadRecording as RecordingStarter
+					)
+				: Promise.resolve(startWhisperRecording as unknown as RecordingStarter);
+
+			startFn
+				.then((startRecording) =>
+					startRecording({
+						onTranscript: (text) => {
+							get().addTranscriptSegment({
+								id: `ts_${Date.now()}`,
+								text,
+								timestamp: new Date().toISOString(),
+							});
+							get().processTranscription(text);
+						},
+						onInterim: (text) => set({ interimText: text }),
+						onError: (msg) => {
+							set({ error: msg, isRecording: false, vadState: "idle" });
+							whisperSession = null;
+						},
+						onState: (state) => set({ vadState: state }),
+					})
+				)
 				.then((session) => {
 					whisperSession = session;
 				})
@@ -385,10 +439,19 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 			return {
 				evidences: newEvidences,
 				symptoms: mergeSymptoms(state.symptoms, response.extractedSymptoms),
-				clinicalFacts: [...state.clinicalFacts, ...response.clinicalFacts],
+				clinicalFacts: mergeClinicalFacts(
+					state.clinicalFacts,
+					response.clinicalFacts
+				),
 				checklist: mergeChecklist(state.checklist, response.checklistUpdates),
-				differentials: response.differentials,
-				suggestedQuestions: response.suggestedQuestions,
+				differentials: preferNonEmpty(
+					response.differentials,
+					state.differentials
+				),
+				suggestedQuestions: preferNonEmpty(
+					response.suggestedQuestions,
+					state.suggestedQuestions
+				),
 			};
 		});
 	},
@@ -420,45 +483,3 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 			transcriptSegments: [...state.transcriptSegments, segment],
 		})),
 }));
-
-function mergeEvidences(existing: Evidence[], next: Evidence[]): Evidence[] {
-	const merged = [...existing];
-	for (const ev of next) {
-		const idx = merged.findIndex((e) => e.id === ev.id);
-		if (idx >= 0) {
-			merged[idx] = { ...merged[idx], ...ev };
-		} else {
-			merged.push(ev);
-		}
-	}
-	return merged;
-}
-
-function mergeSymptoms(existing: Symptom[], next: Symptom[]): Symptom[] {
-	const merged = [...existing];
-	for (const symptom of next) {
-		const idx = merged.findIndex((s) => s.name === symptom.name);
-		if (idx >= 0) {
-			merged[idx] = { ...merged[idx], ...symptom };
-		} else {
-			merged.push(symptom);
-		}
-	}
-	return merged;
-}
-
-function mergeChecklist(
-	existing: ChecklistItem[],
-	updates: ChecklistItem[]
-): ChecklistItem[] {
-	const merged = [...existing];
-	for (const item of updates) {
-		const idx = merged.findIndex((i) => i.question === item.question);
-		if (idx >= 0) {
-			merged[idx] = { ...merged[idx], ...item };
-		} else {
-			merged.push(item);
-		}
-	}
-	return merged;
-}

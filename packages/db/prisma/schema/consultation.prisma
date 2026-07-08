@@ -1,5 +1,7 @@
 model Patient {
   id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   name           String
   age            Int?
   gender         String?
@@ -14,11 +16,14 @@ model Patient {
 
   consultationSessions ConsultationSession[]
 
+  @@index([userId])
   @@map("patient")
 }
 
 model ConsultationSession {
   id                 String   @id @default(cuid())
+  userId             String
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   patientId          String?
   patient            Patient? @relation(fields: [patientId], references: [id], onDelete: SetNull)
   evidences          Json     @default("[]")
@@ -32,5 +37,6 @@ model ConsultationSession {
   updatedAt          DateTime @updatedAt
 
   @@index([patientId])
+  @@index([userId])
   @@map("consultation_session")
 }

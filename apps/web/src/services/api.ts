@@ -18,6 +18,7 @@ class ApiClient {
 		const response = await fetch(`${this.baseUrl}${path}`, {
 			method: "GET",
 			headers: this.headers,
+			credentials: "include",
 		});
 		if (!response.ok) {
 			throw new Error(`API Error: ${response.status}`);
@@ -30,6 +31,7 @@ class ApiClient {
 			method: "POST",
 			headers: { "Content-Type": "application/json", ...this.headers },
 			body: JSON.stringify(body),
+			credentials: "include",
 		});
 		if (!response.ok) {
 			throw new Error(`API Error: ${response.status}`);
@@ -42,6 +44,7 @@ class ApiClient {
 			method: "PUT",
 			headers: { "Content-Type": "application/json", ...this.headers },
 			body: JSON.stringify(body),
+			credentials: "include",
 		});
 		if (!response.ok) {
 			throw new Error(`API Error: ${response.status}`);
@@ -53,6 +56,7 @@ class ApiClient {
 		const response = await fetch(`${this.baseUrl}${path}`, {
 			method: "DELETE",
 			headers: this.headers,
+			credentials: "include",
 		});
 		if (!response.ok) {
 			throw new Error(`API Error: ${response.status}`);

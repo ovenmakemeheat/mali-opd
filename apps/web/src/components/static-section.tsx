@@ -69,18 +69,36 @@ export function StaticSection() {
 				name: form.name,
 				age: form.age ? Number(form.age) : null,
 				gender: (form.gender as "male" | "female" | "other") || null,
+				vitals: {
+					weight: form.weight,
+					height: form.height,
+					bmi: form.bmi,
+					pulse: form.pulse,
+					sysBP: form.sysBP,
+					diasBP: form.diasBP,
+					spo2: form.spo2,
+					temp: form.temp,
+				},
 			});
 		}
 		setEditing(false);
 	};
 
 	const handleCancel = () => {
-		setForm((prev) => ({
-			...prev,
+		const vt = patient?.vitals;
+		setForm({
 			name: patient?.name ?? "",
 			age: patient?.age != null ? String(patient.age) : "",
-			gender: patient?.gender ?? "male",
-		}));
+			gender: patient?.gender ?? "",
+			weight: vt?.weight ?? "",
+			height: vt?.height ?? "",
+			bmi: vt?.bmi ?? "",
+			pulse: vt?.pulse ?? "",
+			sysBP: vt?.sysBP ?? "",
+			diasBP: vt?.diasBP ?? "",
+			spo2: vt?.spo2 ?? "",
+			temp: vt?.temp ?? "",
+		});
 		setEditing(false);
 	};
 
@@ -115,20 +133,86 @@ export function StaticSection() {
 		return t.genderOther;
 	};
 
-	const fields: { label: string; key: keyof EditableFields; unit?: string }[] =
-		[
-			{ label: t.fieldName, key: "name" },
-			{ label: t.fieldAge, key: "age", unit: t.unitAge },
-			{ label: t.fieldGender, key: "gender" },
-			{ label: t.fieldWeight, key: "weight", unit: t.unitWeight },
-			{ label: t.fieldHeight, key: "height", unit: t.unitHeight },
-			{ label: t.fieldBmi, key: "bmi" },
-			{ label: t.fieldPulse, key: "pulse", unit: t.unitPulse },
-			{ label: t.fieldSysBP, key: "sysBP", unit: "mmHg" },
-			{ label: t.fieldDiasBP, key: "diasBP", unit: "mmHg" },
-			{ label: t.fieldSpo2, key: "spo2", unit: "%" },
-			{ label: t.fieldTemp, key: "temp", unit: "°C" },
-		];
+	type FieldType = "text" | "number" | "select";
+
+	const fields: {
+		inputType: FieldType;
+		key: keyof EditableFields;
+		label: string;
+		max?: number;
+		min?: number;
+		step?: number;
+		unit?: string;
+	}[] = [
+		{ inputType: "text", label: t.fieldName, key: "name" },
+		{
+			inputType: "number",
+			label: t.fieldAge,
+			key: "age",
+			min: 0,
+			step: 1,
+			unit: t.unitAge,
+		},
+		{ inputType: "select", label: t.fieldGender, key: "gender" },
+		{
+			inputType: "number",
+			label: t.fieldWeight,
+			key: "weight",
+			min: 0,
+			step: 0.1,
+			unit: t.unitWeight,
+		},
+		{
+			inputType: "number",
+			label: t.fieldHeight,
+			key: "height",
+			min: 0,
+			step: 0.1,
+			unit: t.unitHeight,
+		},
+		{ inputType: "number", label: t.fieldBmi, key: "bmi", min: 0, step: 0.1 },
+		{
+			inputType: "number",
+			label: t.fieldPulse,
+			key: "pulse",
+			min: 0,
+			step: 1,
+			unit: t.unitPulse,
+		},
+		{
+			inputType: "number",
+			label: t.fieldSysBP,
+			key: "sysBP",
+			min: 0,
+			step: 1,
+			unit: "mmHg",
+		},
+		{
+			inputType: "number",
+			label: t.fieldDiasBP,
+			key: "diasBP",
+			min: 0,
+			step: 1,
+			unit: "mmHg",
+		},
+		{
+			inputType: "number",
+			label: t.fieldSpo2,
+			key: "spo2",
+			max: 100,
+			min: 0,
+			step: 0.1,
+			unit: "%",
+		},
+		{
+			inputType: "number",
+			label: t.fieldTemp,
+			key: "temp",
+			min: 0,
+			step: 0.1,
+			unit: "°C",
+		},
+	];
 
 	const displayValue = (key: keyof EditableFields) => {
 		const val = form[key];
@@ -176,11 +260,33 @@ export function StaticSection() {
 									{field.label}
 								</p>
 								{editing ? (
-									<Input
-										className="h-7 px-2 text-sm"
-										onChange={setField(field.key)}
-										value={form[field.key]}
-									/>
+									field.inputType === "select" ? (
+										<select
+											className="h-7 w-full border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
+											onChange={(e) =>
+												setForm((prev) => ({
+													...prev,
+													[field.key]: e.target.value,
+												}))
+											}
+											value={form[field.key]}
+										>
+											<option value="">—</option>
+											<option value="male">{t.genderMale}</option>
+											<option value="female">{t.genderFemale}</option>
+											<option value="other">{t.genderOther}</option>
+										</select>
+									) : (
+										<Input
+											className="h-7 px-2 text-sm"
+											max={field.max}
+											min={field.min}
+											onChange={setField(field.key)}
+											step={field.step}
+											type={field.inputType}
+											value={form[field.key]}
+										/>
+									)
 								) : (
 									<p className="text-foreground text-sm">
 										{displayValue(field.key)}

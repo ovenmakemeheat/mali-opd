@@ -9,6 +9,9 @@ model User {
   accounts      Account[]
   sessions      Session[]
 
+  patients             Patient[]
+  consultationSessions ConsultationSession[]
+
   @@map("user")
 }
 

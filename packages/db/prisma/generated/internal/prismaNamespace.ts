@@ -952,6 +952,7 @@ export type VerificationScalarFieldEnum = (typeof VerificationScalarFieldEnum)[k
 
 export const PatientScalarFieldEnum = {
   id: 'id',
+  userId: 'userId',
   name: 'name',
   age: 'age',
   gender: 'gender',
@@ -970,6 +971,7 @@ export type PatientScalarFieldEnum = (typeof PatientScalarFieldEnum)[keyof typeo
 
 export const ConsultationSessionScalarFieldEnum = {
   id: 'id',
+  userId: 'userId',
   patientId: 'patientId',
   evidences: 'evidences',
   symptoms: 'symptoms',

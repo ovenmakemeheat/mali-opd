@@ -1,0 +1,14 @@
+{{patientCtx}}
+
+{{{kbContext}}}
+
+=== NEW TRANSCRIPT SNIPPET ===
+evidenceId: "{{evidenceId}}"
+"{{newText}}"
+
+Based on the full knowledge base above and this new snippet, produce updated clinical information.
+- Refine existing differentials using everything known so far
+- Only add new symptoms if genuinely present in this snippet; set their evidenceId to "{{evidenceId}}"
+- Update checklist items using the exact IDs shown above; set evidenceId to "{{evidenceId}}" on items this snippet answers
+- supportingEvidence: use evidenceId "{{evidenceId}}" only for evidence from this new snippet; evidence from earlier transcripts keeps the [evidenceId] shown in the history above
+- Return up to 5 differentials ranked by confidence, up to 5 suggestedQuestions

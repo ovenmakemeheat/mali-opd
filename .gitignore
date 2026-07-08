@@ -49,13 +49,5 @@ coverage
 tmp
 temp
 
-# START Ruler Generated Files
-/.agent/rules/ruler.md
-/.agent/rules/ruler.md.bak
-/.clinerules
-/.clinerules.bak
-/AGENTS.md
-/AGENTS.md.bak
-/opencode.json
-/opencode.json.bak
-# END Ruler Generated Files
+# VAD vendored runtime assets (regenerated from node_modules via copy:vad)
+apps/web/public/onnx

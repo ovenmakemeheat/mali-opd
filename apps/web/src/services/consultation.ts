@@ -2,6 +2,7 @@ import { config } from "@/lib/config";
 import type {
 	AIResponse,
 	ConsultationState,
+	KnowledgeBase,
 	PatientInfo,
 	SessionCreate,
 	TranscriptionInput,
@@ -111,8 +112,8 @@ export function chatSession(input: {
 	);
 }
 
-export function getKnowledgeBase(sessionId: string): Promise<unknown> {
-	return apiClient.get(`/sessions/${sessionId}/knowledge`);
+export function getKnowledgeBase(sessionId: string): Promise<KnowledgeBase> {
+	return apiClient.get<KnowledgeBase>(`/sessions/${sessionId}/knowledge`);
 }
 
 export interface SoapNote {
