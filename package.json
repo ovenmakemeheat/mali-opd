@@ -16,6 +16,9 @@
     }
   },
   "type": "module",
+  "overrides": {
+    "onnxruntime-web": "1.27.0"
+  },
   "scripts": {
     "dev": "turbo -F web -F backend dev",
     "build": "turbo build",

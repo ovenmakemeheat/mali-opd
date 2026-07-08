@@ -24,7 +24,11 @@ mkdirSync(onnxDest, { recursive: true });
 
 let count = 0;
 for (const name of readdirSync(ortDist)) {
-	if (name.endsWith(".wasm") || name.endsWith(".mjs")) {
+	if (
+		name.endsWith(".wasm") ||
+		name.endsWith(".mjs") ||
+		name.endsWith(".js")
+	) {
 		copyFileSync(join(ortDist, name), join(onnxDest, name));
 		count++;
 	}
