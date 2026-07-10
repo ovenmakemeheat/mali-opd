@@ -33,6 +33,7 @@ model ConsultationSession {
   differentials      Json     @default("[]")
   transcriptSegments Json     @default("[]")
   suggestedQuestions Json     @default("[]")
+  doctorNotes        Json     @default("[]")
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

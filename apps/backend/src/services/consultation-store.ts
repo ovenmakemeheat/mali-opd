@@ -2,6 +2,7 @@ import prisma from "@mali-opd/db";
 import type {
 	AIResponse,
 	ConsultationState,
+	DoctorNote,
 	Evidence,
 	PatientInfo,
 	SessionCreate,
@@ -21,6 +22,7 @@ import {
 	processTranscriptionWithLLM,
 	refineNoteWithLLM,
 } from "./llm";
+import { normalizeDoctorNotes } from "./note-utils";
 
 // ─── Helpers ────────────────────────────────────────────────────────
 
@@ -76,6 +78,7 @@ function dbSessionToState(s: {
 	differentials: unknown;
 	transcriptSegments: unknown;
 	suggestedQuestions: unknown;
+	doctorNotes: unknown;
 	createdAt: Date;
 	updatedAt: Date;
 }): ConsultationState {
@@ -91,6 +94,7 @@ function dbSessionToState(s: {
 			s.transcriptSegments as ConsultationState["transcriptSegments"],
 		suggestedQuestions:
 			s.suggestedQuestions as ConsultationState["suggestedQuestions"],
+		doctorNotes: normalizeDoctorNotes(s.doctorNotes),
 		createdAt: s.createdAt.toISOString(),
 		updatedAt: s.updatedAt.toISOString(),
 	};
@@ -440,4 +444,24 @@ export async function refineNote(
 	const state = dbSessionToState(session);
 	const kb = ensureKnowledgeBase(sessionId, state);
 	return refineNoteWithLLM(state, kb, noteContent, prompt, llmLanguage);
+}
+
+// ─── Doctor Notes ───────────────────────────────────────────────────
+
+export async function saveDoctorNotes(
+	userId: string,
+	sessionId: string,
+	notes: DoctorNote[]
+): Promise<DoctorNote[] | null> {
+	const clean = normalizeDoctorNotes(notes);
+	// Scope the write to the owner: updateMany returns count 0 (not a throw)
+	// when the session belongs to another user, so we can 404 without leaking.
+	const { count } = await prisma.consultationSession.updateMany({
+		where: { id: sessionId, userId },
+		data: { doctorNotes: clean },
+	});
+	if (count === 0) {
+		return null;
+	}
+	return clean;
 }

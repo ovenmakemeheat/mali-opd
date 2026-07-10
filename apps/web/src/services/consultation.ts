@@ -2,6 +2,7 @@ import { config } from "@/lib/config";
 import type {
 	AIResponse,
 	ConsultationState,
+	DoctorNote,
 	KnowledgeBase,
 	PatientInfo,
 	SessionCreate,
@@ -143,4 +144,14 @@ export function refineNote(
 		prompt,
 		llmLanguage,
 	});
+}
+
+export function saveDoctorNotes(
+	sessionId: string,
+	notes: DoctorNote[]
+): Promise<{ notes: DoctorNote[] }> {
+	return apiClient.put<{ notes: DoctorNote[] }>(
+		`/sessions/${sessionId}/notes`,
+		{ notes }
+	);
 }

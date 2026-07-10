@@ -163,6 +163,7 @@ export const ConsultationSessionScalarFieldEnum = {
   differentials: 'differentials',
   transcriptSegments: 'transcriptSegments',
   suggestedQuestions: 'suggestedQuestions',
+  doctorNotes: 'doctorNotes',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const

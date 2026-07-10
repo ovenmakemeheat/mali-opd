@@ -91,6 +91,12 @@ export const TranscriptSegmentSchema = z.object({
 	timestamp: z.string().optional(),
 });
 
+export const DoctorNoteSchema = z.object({
+	id: z.string(),
+	label: z.string(),
+	content: z.string(),
+});
+
 export const ConsultationStateSchema = z.object({
 	sessionId: z.string(),
 	patient: PatientInfoSchema.nullable(),
@@ -101,6 +107,7 @@ export const ConsultationStateSchema = z.object({
 	differentials: z.array(DifferentialDiagnosisSchema),
 	transcriptSegments: z.array(TranscriptSegmentSchema),
 	suggestedQuestions: z.array(z.string()),
+	doctorNotes: z.array(DoctorNoteSchema).optional(),
 	createdAt: z.string(),
 	updatedAt: z.string(),
 });
@@ -156,6 +163,7 @@ export type KnowledgeEntry = z.infer<typeof KnowledgeEntrySchema>;
 export type KnowledgeBase = z.infer<typeof KnowledgeBaseSchema>;
 export type PatientInfo = z.infer<typeof PatientInfoSchema>;
 export type ConsultationState = z.infer<typeof ConsultationStateSchema>;
+export type DoctorNote = z.infer<typeof DoctorNoteSchema>;
 export type SessionCreate = z.infer<typeof SessionCreateSchema>;
 export type TranscriptSegment = z.infer<typeof TranscriptSegmentSchema>;
 export type TranscriptionInput = z.infer<typeof TranscriptionInputSchema>;

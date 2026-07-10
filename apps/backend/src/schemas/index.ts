@@ -176,6 +176,18 @@ export const TranscriptSegmentSchema = z
 	})
 	.openapi("TranscriptSegment");
 
+// ─── Doctor Note ─────────────────────────────────────────────────────
+export const DoctorNoteSchema = z
+	.object({
+		id: z.string().openapi({ example: "note_1" }),
+		label: z.string().openapi({ example: "OPD Card" }),
+		content: z.string().openapi({
+			example: "# History\n- **BP**: 120/80",
+			description: "Note body stored as markdown",
+		}),
+	})
+	.openapi("DoctorNote");
+
 // ─── Consultation State ──────────────────────────────────────────────
 export const ConsultationStateSchema = z
 	.object({
@@ -193,6 +205,7 @@ export const ConsultationStateSchema = z
 				"Does the pain radiate anywhere?",
 			],
 		}),
+		doctorNotes: z.array(DoctorNoteSchema),
 		createdAt: z.string().openapi({ example: "2024-01-15T10:00:00Z" }),
 		updatedAt: z.string().openapi({ example: "2024-01-15T10:35:00Z" }),
 	})
@@ -264,6 +277,20 @@ export const RefineNoteResponseSchema = z
 		}),
 	})
 	.openapi("RefineNoteResponse");
+
+export const SaveNotesInputSchema = z
+	.object({
+		notes: z.array(DoctorNoteSchema).openapi({
+			description: "Full set of doctor-note tabs to persist for the session",
+		}),
+	})
+	.openapi("SaveNotesInput");
+
+export const SaveNotesResponseSchema = z
+	.object({
+		notes: z.array(DoctorNoteSchema),
+	})
+	.openapi("SaveNotesResponse");
 
 // ─── Response Schemas ────────────────────────────────────────────────
 export const AIResponseSchema = z
@@ -340,6 +367,7 @@ export interface AIResponse {
 export type ChecklistItem = z.infer<typeof ChecklistItemSchema>;
 export type ClinicalFact = z.infer<typeof ClinicalFactSchema>;
 export type ConsultationState = z.infer<typeof ConsultationStateSchema>;
+export type DoctorNote = z.infer<typeof DoctorNoteSchema>;
 export type DifferentialDiagnosis = z.infer<typeof DifferentialDiagnosisSchema>;
 export type Evidence = z.infer<typeof EvidenceSchema>;
 export type PatientInfo = z.infer<typeof PatientInfoSchema>;

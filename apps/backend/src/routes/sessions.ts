@@ -7,6 +7,8 @@ import {
 	KnowledgeBaseSchema,
 	RefineNoteInputSchema,
 	RefineNoteResponseSchema,
+	SaveNotesInputSchema,
+	SaveNotesResponseSchema,
 	SessionCreateSchema,
 	SoapInputSchema,
 	SoapResponseSchema,
@@ -21,6 +23,7 @@ import {
 	listSessions,
 	processTranscription,
 	refineNote,
+	saveDoctorNotes,
 } from "../services/consultation-store";
 import { getKnowledgeBase } from "../services/knowledge-base";
 
@@ -466,5 +469,50 @@ sessionsRouter.openapi(
 			console.error("[refine] LLM error:", err);
 			return c.json({ error: "Note refinement failed" }, 500);
 		}
+	}
+);
+
+// ─── Save Doctor Notes ──────────────────────────────────────────────
+sessionsRouter.openapi(
+	createRoute({
+		operationId: "saveDoctorNotes",
+		method: "put",
+		path: "/{sessionId}/notes",
+		tags: ["Sessions"],
+		summary: "Persist doctor's note tabs",
+		description:
+			"Replace the full set of doctor-note tabs for a session. Notes are stored as markdown so formatting survives reload. Returns the persisted notes.",
+		request: {
+			params: z.object({
+				sessionId: z.string().openapi({ example: "session_1234567890_abc123" }),
+			}),
+			body: {
+				content: {
+					"application/json": { schema: SaveNotesInputSchema },
+				},
+				description: "The full set of note tabs to persist",
+				required: true,
+			},
+		},
+		responses: {
+			200: {
+				content: {
+					"application/json": { schema: SaveNotesResponseSchema },
+				},
+				description: "Notes persisted successfully",
+			},
+			404: {
+				description: "Session not found",
+			},
+		},
+	}),
+	async (c) => {
+		const { sessionId } = c.req.valid("param");
+		const body = c.req.valid("json");
+		const notes = await saveDoctorNotes(c.get("userId"), sessionId, body.notes);
+		if (notes === null) {
+			return c.json({ error: "Session not found" }, 404);
+		}
+		return c.json({ notes });
 	}
 );
