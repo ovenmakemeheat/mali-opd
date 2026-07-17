@@ -7,6 +7,7 @@ import {
 	MoreHorizontal,
 	Pencil,
 	Plus,
+	Trash2,
 	User,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -175,6 +176,7 @@ function SessionItem({
 	onSelect,
 	onShowDetail,
 	onRename,
+	onDelete,
 	currentRef,
 }: {
 	session: SessionSummary;
@@ -183,6 +185,7 @@ function SessionItem({
 	onSelect: () => void;
 	onShowDetail: () => void;
 	onRename: (name: string) => void;
+	onDelete: () => void;
 	currentRef?: React.Ref<HTMLButtonElement>;
 }) {
 	const t = useSettingsStore((s) => s.t);
@@ -274,6 +277,10 @@ function SessionItem({
 						<Pencil className="mr-2 size-3.5" />
 						{t.rename}
 					</DropdownMenuItem>
+					<DropdownMenuItem onClick={onDelete} variant="destructive">
+						<Trash2 className="mr-2 size-3.5" />
+						{t.delete}
+					</DropdownMenuItem>
 				</DropdownMenuContent>
 			</DropdownMenu>
 		</div>
@@ -287,6 +294,7 @@ export function SessionPanel() {
 	const currentSessionId = useConsultationStore((s) => s.sessionId);
 	const startSession = useConsultationStore((s) => s.startSession);
 	const restoreSession = useConsultationStore((s) => s.restoreSession);
+	const endSession = useConsultationStore((s) => s.endSession);
 
 	const [sessions, setSessions] = useState<SessionSummary[]>([]);
 	const [loading, setLoading] = useState(true);
@@ -354,6 +362,19 @@ export function SessionPanel() {
 		);
 	};
 
+	const handleDelete = async (sessionId: string) => {
+		if (sessionId === currentSessionId) {
+			await endSession();
+			window.history.replaceState(null, "", "/consultation");
+		} else {
+			const { endConsultationSession } = await import("@/services");
+			await endConsultationSession(sessionId);
+		}
+		setSessions((previous) =>
+			previous.filter((session) => session.sessionId !== sessionId)
+		);
+	};
+
 	const sorted = deduplicateSessions(sessions, currentSessionId);
 
 	if (detailSession) {
@@ -418,6 +439,7 @@ export function SessionPanel() {
 									isCurrent={isCurrent}
 									isSwitching={switchingId === s.sessionId}
 									key={s.sessionId}
+									onDelete={() => void handleDelete(s.sessionId)}
 									onRename={(name) => handleRename(s.sessionId, name)}
 									onSelect={() => handleSelect(s.sessionId)}
 									onShowDetail={() => setDetailSession(s)}

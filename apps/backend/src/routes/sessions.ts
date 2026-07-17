@@ -4,26 +4,34 @@ import {
 	AIResponseSchema,
 	ChatInputSchema,
 	ConsultationStateSchema,
+	DeleteTranscriptResponseSchema,
 	KnowledgeBaseSchema,
 	RefineNoteInputSchema,
 	RefineNoteResponseSchema,
+	RefineTranscriptInputSchema,
+	RefineTranscriptResponseSchema,
 	SaveNotesInputSchema,
 	SaveNotesResponseSchema,
 	SessionCreateSchema,
 	SoapInputSchema,
 	SoapResponseSchema,
 	TranscriptionInputSchema,
+	UpdateTranscriptInputSchema,
+	UpdateTranscriptResponseSchema,
 } from "../schemas";
 import {
 	answerChat,
 	createSession,
 	deleteSession,
+	deleteTranscriptSegment,
 	generateSoap,
 	getSession,
 	listSessions,
 	processTranscription,
 	refineNote,
+	refineTranscript,
 	saveDoctorNotes,
+	updateTranscriptSegment,
 } from "../services/consultation-store";
 import { getKnowledgeBase } from "../services/knowledge-base";
 
@@ -250,6 +258,139 @@ Results are merged into the session state incrementally (not replaced).`,
 			console.error("[transcribe] LLM error:", err);
 			return c.json({ error: "LLM processing failed" }, 500);
 		}
+	}
+);
+
+// ─── Correct Transcript Segment ─────────────────────────────────────
+sessionsRouter.openapi(
+	createRoute({
+		operationId: "updateTranscriptSegment",
+		method: "patch",
+		path: "/{sessionId}/transcript/{segmentId}",
+		tags: ["Sessions"],
+		summary: "Correct a transcript segment",
+		description:
+			"Persist doctor-reviewed transcript text. Associated source evidence is updated so future AI requests use the correction.",
+		request: {
+			params: z.object({ sessionId: z.string(), segmentId: z.string() }),
+			body: {
+				content: {
+					"application/json": { schema: UpdateTranscriptInputSchema },
+				},
+				required: true,
+			},
+		},
+		responses: {
+			200: {
+				content: {
+					"application/json": { schema: UpdateTranscriptResponseSchema },
+				},
+				description: "Corrected transcript segment",
+			},
+			404: { description: "Session or transcript segment not found" },
+		},
+	}),
+	async (c) => {
+		const { sessionId, segmentId } = c.req.valid("param");
+		const { text, aiRefined } = c.req.valid("json");
+		const segment = await updateTranscriptSegment(
+			c.get("userId"),
+			sessionId,
+			segmentId,
+			text,
+			aiRefined
+		);
+		if (!segment) {
+			return c.json({ error: "Session or transcript segment not found" }, 404);
+		}
+		return c.json({ segment });
+	}
+);
+
+// ─── Refine Transcript ─────────────────────────────────────────────
+sessionsRouter.openapi(
+	createRoute({
+		operationId: "refineTranscript",
+		method: "post",
+		path: "/{sessionId}/transcript/refine",
+		tags: ["AI Processing"],
+		summary: "Correct a transcript with AI",
+		description:
+			"Correct clear speech-to-text errors and return only the corrected transcript, without clinical analysis or formatting.",
+		request: {
+			params: z.object({ sessionId: z.string() }),
+			body: {
+				content: {
+					"application/json": { schema: RefineTranscriptInputSchema },
+				},
+				required: true,
+			},
+		},
+		responses: {
+			200: {
+				content: {
+					"application/json": { schema: RefineTranscriptResponseSchema },
+				},
+				description: "Corrected plain-text transcript",
+			},
+			404: { description: "Session not found" },
+			500: { description: "Transcript refinement failed" },
+		},
+	}),
+	async (c) => {
+		const { sessionId } = c.req.valid("param");
+		const { text } = c.req.valid("json");
+		try {
+			const refinedText = await refineTranscript(
+				c.get("userId"),
+				sessionId,
+				text
+			);
+			if (refinedText === null) {
+				return c.json({ error: "Session not found" }, 404);
+			}
+			return c.json({ text: refinedText });
+		} catch (err) {
+			console.error("[transcript-refine] LLM error:", err);
+			return c.json({ error: "Transcript refinement failed" }, 500);
+		}
+	}
+);
+
+// ─── Delete Transcript Segment ──────────────────────────────────────
+sessionsRouter.openapi(
+	createRoute({
+		operationId: "deleteTranscriptSegment",
+		method: "delete",
+		path: "/{sessionId}/transcript/{segmentId}",
+		tags: ["Sessions"],
+		summary: "Delete a transcript segment",
+		description:
+			"Permanently remove a transcript segment and its associated source evidence.",
+		request: {
+			params: z.object({ sessionId: z.string(), segmentId: z.string() }),
+		},
+		responses: {
+			200: {
+				content: {
+					"application/json": { schema: DeleteTranscriptResponseSchema },
+				},
+				description: "Transcript segment deleted",
+			},
+			404: { description: "Session or transcript segment not found" },
+		},
+	}),
+	async (c) => {
+		const { sessionId, segmentId } = c.req.valid("param");
+		const deleted = await deleteTranscriptSegment(
+			c.get("userId"),
+			sessionId,
+			segmentId
+		);
+		if (!deleted) {
+			return c.json({ error: "Session or transcript segment not found" }, 404);
+		}
+		return c.json({ status: "deleted" });
 	}
 );
 

@@ -21,6 +21,7 @@ import {
 	generateSoapWithLLM,
 	processTranscriptionWithLLM,
 	refineNoteWithLLM,
+	refineTranscriptWithLLM,
 } from "./llm";
 import { normalizeDoctorNotes } from "./note-utils";
 
@@ -280,6 +281,142 @@ export async function deleteSession(
 	return true;
 }
 
+export async function updateTranscriptSegment(
+	userId: string,
+	sessionId: string,
+	segmentId: string,
+	text: string,
+	aiRefined = false
+): Promise<{
+	id: string;
+	text: string;
+	evidenceId?: string;
+	aiRefinedAt?: string;
+	editedAt?: string;
+	timestamp?: string;
+} | null> {
+	const session = await prisma.consultationSession.findFirst({
+		where: { id: sessionId, userId },
+	});
+	if (!session) {
+		return null;
+	}
+
+	const segments = session.transcriptSegments as Array<{
+		id: string;
+		text: string;
+		evidenceId?: string;
+		aiRefinedAt?: string;
+		editedAt?: string;
+		timestamp?: string;
+	}>;
+	const index = segments.findIndex((segment) => segment.id === segmentId);
+	if (index < 0) {
+		return null;
+	}
+
+	const segment = segments[index];
+	if (!segment) {
+		return null;
+	}
+	const updatedAt = new Date().toISOString();
+	const updatedSegment = {
+		...segment,
+		text,
+		...(aiRefined
+			? { aiRefinedAt: updatedAt, editedAt: undefined }
+			: { aiRefinedAt: undefined, editedAt: updatedAt }),
+	};
+	const updatedSegments = [...segments];
+	updatedSegments[index] = updatedSegment;
+	const evidences = (session.evidences as Evidence[]).map((evidence) =>
+		evidence.id === segment.evidenceId ? { ...evidence, text } : evidence
+	);
+
+	await prisma.consultationSession.update({
+		where: { id: sessionId },
+		data: { transcriptSegments: updatedSegments, evidences },
+	});
+
+	const kb = ensureKnowledgeBase(
+		sessionId,
+		dbSessionToState({
+			...session,
+			evidences,
+			transcriptSegments: updatedSegments,
+		})
+	);
+	const entry = kb.entries.find(
+		(item) => item.evidenceId === segment.evidenceId
+	);
+	if (entry) {
+		entry.text = text;
+	}
+	const evidence = kb.evidences.find((item) => item.id === segment.evidenceId);
+	if (evidence) {
+		evidence.text = text;
+	}
+
+	return updatedSegment;
+}
+
+export async function refineTranscript(
+	userId: string,
+	sessionId: string,
+	text: string
+): Promise<string | null> {
+	const session = await prisma.consultationSession.findFirst({
+		where: { id: sessionId, userId },
+		select: { id: true },
+	});
+	if (!session) {
+		return null;
+	}
+	return refineTranscriptWithLLM(text);
+}
+
+export async function deleteTranscriptSegment(
+	userId: string,
+	sessionId: string,
+	segmentId: string
+): Promise<boolean> {
+	const session = await prisma.consultationSession.findFirst({
+		where: { id: sessionId, userId },
+	});
+	if (!session) {
+		return false;
+	}
+
+	const segments = session.transcriptSegments as Array<{
+		id: string;
+		evidenceId?: string;
+	}>;
+	const segment = segments.find((item) => item.id === segmentId);
+	if (!segment) {
+		return false;
+	}
+	const transcriptSegments = segments.filter((item) => item.id !== segmentId);
+	const evidences = (session.evidences as Evidence[]).filter(
+		(item) => item.id !== segment.evidenceId
+	);
+
+	await prisma.consultationSession.update({
+		where: { id: sessionId },
+		data: { transcriptSegments, evidences },
+	});
+
+	const kb = ensureKnowledgeBase(
+		sessionId,
+		dbSessionToState({ ...session, evidences, transcriptSegments })
+	);
+	kb.entries = kb.entries.filter(
+		(item) => item.evidenceId !== segment.evidenceId
+	);
+	kb.evidences = kb.evidences.filter((item) => item.id !== segment.evidenceId);
+
+	return true;
+}
+
 // Serialize transcription processing per session — overlapping STT chunks
 // would otherwise race on the DB read-modify-write and lose evidences/segments
 const transcriptionQueues = new Map<string, Promise<unknown>>();
@@ -315,16 +452,19 @@ async function processTranscriptionUnqueued(
 	const state = dbSessionToState(session);
 	const kb = ensureKnowledgeBase(input.sessionId, state);
 
+	const transcriptText = input.autoRefine
+		? await refineTranscriptWithLLM(input.text)
+		: input.text;
 	const now = new Date().toISOString();
 	const evidence: Evidence = {
 		id: generateId("ev"),
-		text: input.text,
+		text: transcriptText,
 		source: "transcript",
 		timestamp: now,
 	};
 	const transcriptSegment = {
 		id: generateId("ts"),
-		text: input.text,
+		text: transcriptText,
 		evidenceId: evidence.id,
 		timestamp: now,
 	};
@@ -332,7 +472,7 @@ async function processTranscriptionUnqueued(
 	// LLM sees the full knowledge base
 	const llmResult = await processTranscriptionWithLLM(
 		kb,
-		input.text,
+		transcriptText,
 		evidence.id,
 		(input.llmLanguage ?? "th") as "th" | "en",
 		state.patient

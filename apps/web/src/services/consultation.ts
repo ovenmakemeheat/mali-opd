@@ -7,6 +7,7 @@ import type {
 	PatientInfo,
 	SessionCreate,
 	TranscriptionInput,
+	TranscriptSegment,
 } from "@/types";
 import { apiClient } from "./api";
 
@@ -38,6 +39,37 @@ export function processTranscription(
 	return apiClient.post<AIResponse>(
 		`/sessions/${data.sessionId}/transcribe`,
 		data
+	);
+}
+
+export function updateTranscriptSegment(
+	sessionId: string,
+	segmentId: string,
+	text: string,
+	aiRefined = false
+): Promise<{ segment: TranscriptSegment }> {
+	return apiClient.patch<{ segment: TranscriptSegment }>(
+		`/sessions/${sessionId}/transcript/${segmentId}`,
+		{ text, aiRefined }
+	);
+}
+
+export function deleteTranscriptSegment(
+	sessionId: string,
+	segmentId: string
+): Promise<{ status: "deleted" }> {
+	return apiClient.delete<{ status: "deleted" }>(
+		`/sessions/${sessionId}/transcript/${segmentId}`
+	);
+}
+
+export function refineTranscript(
+	sessionId: string,
+	text: string
+): Promise<{ text: string }> {
+	return apiClient.post<{ text: string }>(
+		`/sessions/${sessionId}/transcript/refine`,
+		{ text }
 	);
 }
 

@@ -143,6 +143,25 @@ export async function refineNoteWithLLM(
 	);
 }
 
+// ─── Refine Transcript ────────────────────────────────────────────────────────
+
+export async function refineTranscriptWithLLM(text: string): Promise<string> {
+	const response = await client.chat.completions.create({
+		model: MODEL,
+		temperature: 0,
+		messages: [
+			{
+				role: "system",
+				content:
+					"You correct speech-to-text transcript errors. Return only the corrected original transcript as plain text. Preserve its language, speaker wording, meaning, and every clinical fact. Correct only clear transcription, spelling, or punctuation mistakes. Never summarize, expand, explain, add headings, use Markdown, or use any patient or session context.",
+			},
+			{ role: "user", content: text },
+		],
+	});
+
+	return response.choices[0]?.message?.content?.trim() || text;
+}
+
 // ─── SOAP Summary ──────────────────────────────────────────────────────────────
 
 export { type SoapResponse };

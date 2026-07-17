@@ -88,6 +88,8 @@ export const TranscriptSegmentSchema = z.object({
 	id: z.string().optional(),
 	text: z.string(),
 	evidenceId: z.string().optional(),
+	aiRefinedAt: z.string().optional(),
+	editedAt: z.string().optional(),
 	timestamp: z.string().optional(),
 });
 
@@ -140,6 +142,7 @@ export const TranscriptionInputSchema = z.object({
 	sessionId: z.string(),
 	text: z.string(),
 	llmLanguage: z.enum(["th", "en"]).optional(),
+	autoRefine: z.boolean().optional(),
 });
 
 export const AIResponseSchema = z.object({
