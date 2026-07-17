@@ -12,10 +12,13 @@ import type { SessionSummary } from "./consultation";
 import {
 	createPatient as apiCreatePatient,
 	deletePatient as apiDeletePatient,
+	deleteTranscriptSegment as apiDeleteTranscriptSegment,
 	getKnowledgeBase as apiGetKnowledgeBase,
 	listSessions as apiListSessions,
 	processTranscription as apiProcessTranscription,
+	refineTranscript as apiRefineTranscript,
 	updatePatient as apiUpdatePatient,
+	updateTranscriptSegment as apiUpdateTranscriptSegment,
 	chatSession,
 	checkHealth,
 	createSession,
@@ -55,6 +58,42 @@ export function processTranscription(
 		return Promise.resolve(processMockTranscription(input.text));
 	}
 	return apiProcessTranscription(input);
+}
+
+export function updateTranscriptSegment(
+	sessionId: string,
+	segmentId: string,
+	text: string,
+	aiRefined = false
+): Promise<void> {
+	if (MOCKUP_MODE) {
+		return Promise.resolve();
+	}
+	return apiUpdateTranscriptSegment(sessionId, segmentId, text, aiRefined).then(
+		() => undefined
+	);
+}
+
+export function deleteTranscriptSegment(
+	sessionId: string,
+	segmentId: string
+): Promise<void> {
+	if (MOCKUP_MODE) {
+		return Promise.resolve();
+	}
+	return apiDeleteTranscriptSegment(sessionId, segmentId).then(() => undefined);
+}
+
+export function refineTranscript(
+	sessionId: string,
+	text: string
+): Promise<string> {
+	if (MOCKUP_MODE) {
+		return Promise.resolve(text.trim());
+	}
+	return apiRefineTranscript(sessionId, text).then(
+		({ text: refinedText }) => refinedText
+	);
 }
 
 export function endConsultationSession(

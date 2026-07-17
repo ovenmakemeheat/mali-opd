@@ -1,13 +1,31 @@
 "use client";
 
-import { AudioLines, Loader2, LogOut, Mic, MicOff } from "lucide-react";
+import {
+	AudioLines,
+	Check,
+	Loader2,
+	LogOut,
+	Mic,
+	MicOff,
+	MoreHorizontal,
+	Pencil,
+	Trash2,
+	X,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEvidence } from "@/components/consultation/evidence-context";
 import { SessionPanel } from "@/components/session-panel";
 import { SettingsPanel } from "@/components/settings-panel";
 import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { VadVisualizer, vadStateLabelKey } from "@/components/vad-visualizer";
 import { MOCKUP_MODE } from "@/lib/config";
+
 import { useAuthStore } from "@/store/auth";
 import { useConsultationStore } from "@/store/consultation";
 import { useSettingsStore } from "@/store/settings";
@@ -56,6 +74,11 @@ function DrawerToolbar() {
 
 export function MessageDrawer() {
 	const [open, setOpen] = useState(true);
+	const [editingSegmentId, setEditingSegmentId] = useState<string | null>(null);
+	const [draft, setDraft] = useState("");
+	const [isSavingCorrection, setIsSavingCorrection] = useState(false);
+	const [isDeletingSegment, setIsDeletingSegment] = useState(false);
+	const [correctionError, setCorrectionError] = useState<string | null>(null);
 	const bottomRef = useRef<HTMLDivElement>(null);
 	// Refs to each rendered segment, keyed by evidenceId, so the KB tab can ask
 	// us to scroll a specific segment into view via the evidence context.
@@ -68,6 +91,12 @@ export function MessageDrawer() {
 	const isRecording = useConsultationStore((s) => s.isRecording);
 	const isProcessing = useConsultationStore((s) => s.isProcessing);
 	const toggleRecording = useConsultationStore((s) => s.toggleRecording);
+	const updateTranscriptSegment = useConsultationStore(
+		(s) => s.updateTranscriptSegment
+	);
+	const deleteTranscriptSegment = useConsultationStore(
+		(s) => s.deleteTranscriptSegment
+	);
 	const sessionId = useConsultationStore((s) => s.sessionId);
 	const differentials = useConsultationStore((s) => s.differentials);
 	const error = useConsultationStore((s) => s.error);
@@ -82,6 +111,46 @@ export function MessageDrawer() {
 	const vadLabel =
 		isVadActive && vadState !== "idle" ? t[vadStateLabelKey(vadState)] : null;
 	const statusLine = processingStage ?? vadLabel;
+
+	const beginEditing = useCallback((segmentId: string, text: string) => {
+		setEditingSegmentId(segmentId);
+		setDraft(text);
+		setCorrectionError(null);
+	}, []);
+
+	const saveCorrection = useCallback(async () => {
+		if (!editingSegmentId || !draft.trim()) {
+			return;
+		}
+		setIsSavingCorrection(true);
+		try {
+			await updateTranscriptSegment(editingSegmentId, draft);
+			setEditingSegmentId(null);
+			setCorrectionError(null);
+		} catch {
+			setCorrectionError(t.transcriptSaveError);
+		} finally {
+			setIsSavingCorrection(false);
+		}
+	}, [draft, editingSegmentId, t.transcriptSaveError, updateTranscriptSegment]);
+
+	const deleteSegment = useCallback(
+		async (segmentId: string) => {
+			setIsDeletingSegment(true);
+			try {
+				await deleteTranscriptSegment(segmentId);
+				if (editingSegmentId === segmentId) {
+					setEditingSegmentId(null);
+				}
+				setCorrectionError(null);
+			} catch {
+				setCorrectionError(t.transcriptDeleteError);
+			} finally {
+				setIsDeletingSegment(false);
+			}
+		},
+		[deleteTranscriptSegment, editingSegmentId, t.transcriptDeleteError]
+	);
 
 	// Build a map: evidenceId -> diagnosis names that cite it as supporting evidence
 	const evidenceTagMap = useMemo(() => {
@@ -182,7 +251,7 @@ export function MessageDrawer() {
 											!!seg.evidenceId && seg.evidenceId === hoveredEvidenceId;
 										return (
 											<div
-												className={`group rounded border-border border-b border-dashed px-1.5 py-2 transition-colors duration-300 last:border-0 motion-reduce:transition-none ${
+												className={`group relative rounded border-border border-b border-dashed py-2 pl-1.5 pr-7 transition-colors duration-300 last:border-0 motion-reduce:transition-none ${
 													isHighlighted
 														? "bg-primary/10 ring-1 ring-primary/30"
 														: ""
@@ -194,7 +263,63 @@ export function MessageDrawer() {
 													}
 												}}
 											>
-												<p className="text-sm leading-relaxed">{seg.text}</p>
+												{editingSegmentId === seg.id ? (
+													<div className="space-y-2">
+														<textarea
+															aria-label={t.transcriptEdit}
+															className="min-h-24 w-full resize-y border border-primary/40 bg-background px-2 py-1.5 text-sm leading-relaxed outline-none focus:border-primary"
+															disabled={isSavingCorrection}
+															onChange={(event) => setDraft(event.target.value)}
+															value={draft}
+														/>
+														<div className="flex items-center justify-between gap-2">
+															<span className="text-muted-foreground text-xs">
+																{t.transcriptReview}
+															</span>
+															<div className="flex items-center gap-1">
+																<Button
+																	disabled={isSavingCorrection}
+																	onClick={() => {
+																		setEditingSegmentId(null);
+																		setCorrectionError(null);
+																	}}
+																	size="xs"
+																	type="button"
+																	variant="ghost"
+																>
+																	<X />
+																	{t.cancel}
+																</Button>
+																<Button
+																	disabled={isSavingCorrection || !draft.trim()}
+																	onClick={() => void saveCorrection()}
+																	size="xs"
+																	type="button"
+																>
+																	{isSavingCorrection ? (
+																		<Loader2 className="animate-spin" />
+																	) : (
+																		<Check />
+																	)}
+																	{t.save}
+																</Button>
+															</div>
+														</div>
+														{correctionError && (
+															<p className="text-destructive text-xs">
+																{correctionError}
+															</p>
+														)}
+													</div>
+												) : (
+													<p className="text-sm leading-relaxed">{seg.text}</p>
+												)}
+												{seg.editedAt && (
+													<span className="mt-1 inline-flex items-center gap-1 bg-primary/10 px-1.5 py-0.5 text-primary text-xs">
+														<Pencil className="size-3" />
+														{t.transcriptEdited}
+													</span>
+												)}
 												<div className="grid grid-rows-[0fr] transition-all duration-200 group-hover:grid-rows-[1fr]">
 													<div className="overflow-hidden">
 														<div className="mt-1.5 flex flex-wrap gap-1">
@@ -219,6 +344,46 @@ export function MessageDrawer() {
 													<p className="mt-0.5 text-muted-foreground text-xs">
 														{new Date(seg.timestamp).toLocaleTimeString()}
 													</p>
+												)}
+												{editingSegmentId !== seg.id && seg.id && (
+													<DropdownMenu>
+														<DropdownMenuTrigger
+															render={
+																<button
+																	aria-label={t.transcriptActions}
+																	className="absolute top-1 right-1 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+																	type="button"
+																/>
+															}
+														>
+															<MoreHorizontal className="size-4" />
+														</DropdownMenuTrigger>
+														<DropdownMenuContent align="end" className="w-36">
+															<DropdownMenuItem
+																disabled={
+																	isSavingCorrection || isDeletingSegment
+																}
+																onClick={() =>
+																	beginEditing(seg.id as string, seg.text)
+																}
+															>
+																<Pencil />
+																{t.transcriptEdit}
+															</DropdownMenuItem>
+															<DropdownMenuItem
+																disabled={
+																	isSavingCorrection || isDeletingSegment
+																}
+																onClick={() =>
+																	void deleteSegment(seg.id as string)
+																}
+																variant="destructive"
+															>
+																<Trash2 />
+																{t.delete}
+															</DropdownMenuItem>
+														</DropdownMenuContent>
+													</DropdownMenu>
 												)}
 											</div>
 										);

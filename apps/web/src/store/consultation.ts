@@ -3,8 +3,10 @@ import { config } from "@/lib/config";
 import type { VadState } from "@/lib/vad";
 import {
 	createConsultationSession,
+	deleteTranscriptSegment as deleteTranscriptSegmentService,
 	endConsultationSession,
 	processTranscription as processTranscriptionService,
+	updateTranscriptSegment as updateTranscriptSegmentService,
 } from "@/services";
 import type { WhisperSession } from "@/services/stt";
 import { startHybridRecording, startWhisperRecording } from "@/services/stt";
@@ -37,6 +39,7 @@ interface ConsultationStore {
 		confidence: number;
 	}>;
 	deleteEvidence: (id: string) => void;
+	deleteTranscriptSegment: (segmentId: string) => Promise<void>;
 	differentials: DifferentialDiagnosis[];
 	editEvidence: (id: string, text: string) => void;
 	endSession: () => Promise<void>;
@@ -63,6 +66,11 @@ interface ConsultationStore {
 	toggleRecording: () => void;
 	transcriptSegments: TranscriptSegment[];
 	updateFromAI: (response: AIResponse) => void;
+	updateTranscriptSegment: (
+		segmentId: string,
+		text: string,
+		aiRefined?: boolean
+	) => Promise<void>;
 	vadState: VadState;
 }
 
@@ -199,24 +207,31 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 		if (!(sessionId && text.trim())) {
 			return;
 		}
-		set({ isProcessing: true, processingStage: "Reading transcript…" });
+		const { autoRefineTranscripts, llmLanguage } = useSettingsStore.getState();
+		set({
+			isProcessing: true,
+			processingStage: autoRefineTranscripts
+				? "Refining transcript…"
+				: "Reading transcript…",
+		});
 		try {
-			set({ processingStage: "Extracting clinical facts…" });
-			const llmLanguage = useSettingsStore.getState().llmLanguage;
 			const response = await processTranscriptionService({
 				sessionId,
 				text,
 				llmLanguage,
+				autoRefine: autoRefineTranscripts,
 			});
 			set({ processingStage: "Updating differentials…" });
 			// Patch the last transcript segment with evidenceId from response
-			const evidenceId = response.evidences?.[0]?.id;
+			const evidence = response.evidences?.[0];
+			const evidenceId = evidence?.id;
 			if (evidenceId) {
 				set((state) => {
 					const segments = [...state.transcriptSegments];
 					const last = segments.findLast((s) => s.text === text);
 					if (last) {
 						last.evidenceId = evidenceId;
+						last.text = evidence?.text ?? text;
 					}
 					return { transcriptSegments: segments };
 				});
@@ -454,6 +469,76 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 				),
 			};
 		});
+	},
+
+	updateTranscriptSegment: async (segmentId, text, aiRefined = false) => {
+		const { sessionId, transcriptSegments, evidences } = get();
+		const correctedText = text.trim();
+		if (!(sessionId && correctedText)) {
+			return;
+		}
+		const segment = transcriptSegments.find((item) => item.id === segmentId);
+		if (!segment) {
+			return;
+		}
+		try {
+			await updateTranscriptSegmentService(
+				sessionId,
+				segmentId,
+				correctedText,
+				aiRefined
+			);
+			set({
+				transcriptSegments: transcriptSegments.map((item) =>
+					item.id === segmentId
+						? {
+								...item,
+								text: correctedText,
+								...(aiRefined
+									? {
+											aiRefinedAt: new Date().toISOString(),
+											editedAt: undefined,
+										}
+									: {
+											aiRefinedAt: undefined,
+											editedAt: new Date().toISOString(),
+										}),
+							}
+						: item
+				),
+				evidences: evidences.map((item) =>
+					item.id === segment.evidenceId
+						? { ...item, text: correctedText }
+						: item
+				),
+			});
+		} catch (error) {
+			set({ error: (error as Error).message });
+			throw error;
+		}
+	},
+
+	deleteTranscriptSegment: async (segmentId) => {
+		const { sessionId, transcriptSegments, evidences } = get();
+		if (!sessionId) {
+			return;
+		}
+		const segment = transcriptSegments.find((item) => item.id === segmentId);
+		if (!segment) {
+			return;
+		}
+		try {
+			await deleteTranscriptSegmentService(sessionId, segmentId);
+			set({
+				transcriptSegments: transcriptSegments.filter(
+					(item) => item.id !== segmentId
+				),
+				evidences: evidences.filter((item) => item.id !== segment.evidenceId),
+			});
+		} catch (error) {
+			set({ error: (error as Error).message });
+			throw error;
+		}
 	},
 
 	editEvidence: (id, text) => {

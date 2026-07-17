@@ -4,7 +4,9 @@ import type { Lang } from "@/lib/i18n";
 import { getStrings } from "@/lib/i18n";
 
 interface SettingsStore {
+	autoRefineTranscripts: boolean;
 	llmLanguage: Lang;
+	setAutoRefineTranscripts: (enabled: boolean) => void;
 	setLlmLanguage: (lang: Lang) => void;
 	setShowSettingsTab: (show: boolean) => void;
 	setUiLanguage: (lang: Lang) => void;
@@ -18,12 +20,15 @@ interface SettingsStore {
 export const useSettingsStore = create<SettingsStore>()(
 	persist(
 		(set) => ({
+			autoRefineTranscripts: true,
 			llmLanguage: "th",
 			uiLanguage: "th",
 			showSettingsTab: false,
 			vadEnabled: true,
 			t: getStrings("th"),
 			setLlmLanguage: (lang) => set({ llmLanguage: lang }),
+			setAutoRefineTranscripts: (enabled) =>
+				set({ autoRefineTranscripts: enabled }),
 			setUiLanguage: (lang) => set({ uiLanguage: lang, t: getStrings(lang) }),
 			setShowSettingsTab: (show) => set({ showSettingsTab: show }),
 			setVadEnabled: (enabled) => set({ vadEnabled: enabled }),
@@ -31,6 +36,7 @@ export const useSettingsStore = create<SettingsStore>()(
 		{
 			name: "mali-settings",
 			partialize: (state) => ({
+				autoRefineTranscripts: state.autoRefineTranscripts,
 				llmLanguage: state.llmLanguage,
 				uiLanguage: state.uiLanguage,
 				vadEnabled: state.vadEnabled,

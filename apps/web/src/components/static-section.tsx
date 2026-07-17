@@ -22,6 +22,17 @@ interface EditableFields {
 	weight: string;
 }
 
+function computeBmi(weight: string, height: string): string {
+	const w = Number(weight);
+	const h = Number(height);
+	if (!w || !h || h <= 0) {
+		return "";
+	}
+	const meters = h / 100;
+	const bmi = w / (meters * meters);
+	return Number.isFinite(bmi) ? bmi.toFixed(1) : "";
+}
+
 export function StaticSection() {
 	const patient = useConsultationStore((s) => s.patient);
 	const setPatient = useConsultationStore((s) => s.setPatient);
@@ -35,7 +46,7 @@ export function StaticSection() {
 		gender: patient?.gender ?? "",
 		weight: v?.weight ?? "",
 		height: v?.height ?? "",
-		bmi: v?.bmi ?? "",
+		bmi: computeBmi(v?.weight ?? "", v?.height ?? ""),
 		pulse: v?.pulse ?? "",
 		sysBP: v?.sysBP ?? "",
 		diasBP: v?.diasBP ?? "",
@@ -52,7 +63,7 @@ export function StaticSection() {
 			gender: patient?.gender ?? "",
 			weight: vt?.weight ?? "",
 			height: vt?.height ?? "",
-			bmi: vt?.bmi ?? "",
+			bmi: computeBmi(vt?.weight ?? "", vt?.height ?? ""),
 			pulse: vt?.pulse ?? "",
 			sysBP: vt?.sysBP ?? "",
 			diasBP: vt?.diasBP ?? "",
@@ -92,7 +103,7 @@ export function StaticSection() {
 			gender: patient?.gender ?? "",
 			weight: vt?.weight ?? "",
 			height: vt?.height ?? "",
-			bmi: vt?.bmi ?? "",
+			bmi: computeBmi(vt?.weight ?? "", vt?.height ?? ""),
 			pulse: vt?.pulse ?? "",
 			sysBP: vt?.sysBP ?? "",
 			diasBP: vt?.diasBP ?? "",
@@ -120,7 +131,13 @@ export function StaticSection() {
 			if (numericKeys.has(key) && val !== "" && Number(val) < 0) {
 				return;
 			}
-			setForm((prev) => ({ ...prev, [key]: val }));
+			setForm((prev) => {
+				const next = { ...prev, [key]: val };
+				if (key === "weight" || key === "height") {
+					next.bmi = computeBmi(next.weight, next.height);
+				}
+				return next;
+			});
 		};
 
 	const genderLabel = (v: string) => {
@@ -133,7 +150,7 @@ export function StaticSection() {
 		return t.genderOther;
 	};
 
-	type FieldType = "text" | "number" | "select";
+	type FieldType = "text" | "number" | "select" | "computed";
 
 	const fields: {
 		inputType: FieldType;
@@ -170,7 +187,7 @@ export function StaticSection() {
 			step: 0.1,
 			unit: t.unitHeight,
 		},
-		{ inputType: "number", label: t.fieldBmi, key: "bmi", min: 0, step: 0.1 },
+		{ inputType: "computed", label: t.fieldBmi, key: "bmi" },
 		{
 			inputType: "number",
 			label: t.fieldPulse,
@@ -276,6 +293,12 @@ export function StaticSection() {
 											<option value="female">{t.genderFemale}</option>
 											<option value="other">{t.genderOther}</option>
 										</select>
+									) : field.inputType === "computed" ? (
+										<Input
+											className="h-7 cursor-not-allowed px-2 text-muted-foreground text-sm"
+											readOnly
+											value={form[field.key] || "—"}
+										/>
 									) : (
 										<Input
 											className="h-7 px-2 text-sm"

@@ -252,6 +252,7 @@ export async function createMockSession(
 		differentials: [],
 		transcriptSegments: [],
 		suggestedQuestions: [],
+		doctorNotes: [],
 		createdAt: now,
 		updatedAt: now,
 	};

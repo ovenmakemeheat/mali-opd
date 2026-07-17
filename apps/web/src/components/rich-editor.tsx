@@ -6,6 +6,12 @@ import {
 	ListItemNode,
 	ListNode,
 } from "@lexical/list";
+import {
+	$convertFromMarkdownString,
+	$convertToMarkdownString,
+	ELEMENT_TRANSFORMERS,
+	TEXT_FORMAT_TRANSFORMERS,
+} from "@lexical/markdown";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -22,8 +28,6 @@ import {
 } from "@lexical/selection";
 import type { LexicalEditor, TextFormatType } from "lexical";
 import {
-	$createParagraphNode,
-	$createTextNode,
 	$getRoot,
 	$getSelection,
 	$isRangeSelection,
@@ -54,6 +58,15 @@ import {
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+
+// Curated markdown transformers: block elements (headings, lists, quote) and
+// inline text formats (bold, italic, strikethrough). We deliberately exclude
+// the CODE and LINK transformers from the full TRANSFORMERS set so we don't
+// need to register CodeNode/LinkNode — the note editor doesn't expose those.
+const NOTE_TRANSFORMERS = [
+	...ELEMENT_TRANSFORMERS,
+	...TEXT_FORMAT_TRANSFORMERS,
+];
 
 const FONT_SIZES = ["12px", "14px", "16px", "18px", "20px", "24px", "28px"];
 
@@ -151,7 +164,10 @@ export function RichEditor({
 						<OnChangePlugin
 							onChange={(_state, editor: LexicalEditor) => {
 								editor.read(() => {
-									onChange($getRoot().getTextContent());
+									// Serialize the document to markdown so headings, bold,
+									// and lists survive save/refine/reload (plain text is a
+									// valid markdown subset, so this is backward compatible).
+									onChange($convertToMarkdownString(NOTE_TRANSFORMERS));
 								});
 							}}
 						/>
@@ -551,14 +567,10 @@ function InitialContentPlugin({ text }: { text: string }) {
 			if (root.getTextContent()) {
 				return;
 			}
-			root.clear();
-			for (const line of text.split("\n")) {
-				const paragraph = $createParagraphNode();
-				if (line) {
-					paragraph.append($createTextNode(line));
-				}
-				root.append(paragraph);
-			}
+			// Parse the stored markdown back into styled Lexical nodes. Plain
+			// text (no markdown syntax) parses as paragraphs, so legacy notes
+			// still render correctly.
+			$convertFromMarkdownString(text, NOTE_TRANSFORMERS);
 		});
 	}, [editor, text]);
 

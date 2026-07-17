@@ -37,9 +37,11 @@ export function SettingsTab() {
 	const {
 		uiLanguage,
 		llmLanguage,
+		autoRefineTranscripts,
 		vadEnabled,
 		setUiLanguage,
 		setLlmLanguage,
+		setAutoRefineTranscripts,
 		setVadEnabled,
 		setShowSettingsTab,
 		t,
@@ -59,6 +61,18 @@ export function SettingsTab() {
 			</div>
 			<div className="flex-1 overflow-y-auto p-4">
 				<div className="mx-auto max-w-md space-y-6">
+					<div className="flex items-center justify-between">
+						<div>
+							<p className="font-medium text-sm">{t.autoRefineTranscripts}</p>
+							<p className="text-muted-foreground text-xs">
+								{t.autoRefineTranscriptsDescription}
+							</p>
+						</div>
+						<Checkbox
+							checked={autoRefineTranscripts}
+							onCheckedChange={(checked) => setAutoRefineTranscripts(!!checked)}
+						/>
+					</div>
 					<div className="flex items-center justify-between">
 						<div>
 							<p className="font-medium text-sm">{t.uiLanguage}</p>

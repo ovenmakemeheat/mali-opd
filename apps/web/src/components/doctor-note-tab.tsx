@@ -4,6 +4,8 @@ import {
 	Check,
 	ClipboardList,
 	Copy,
+	Download,
+	FileText,
 	Loader2,
 	Plus,
 	Save,
@@ -11,12 +13,31 @@ import {
 	Sparkles,
 	X,
 } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
-import { refineNote } from "@/services/consultation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ExportMeta } from "@/lib/note-export-client";
+import {
+	exportNotesToDocx,
+	exportNotesToMarkdown,
+	exportNotesToPdf,
+} from "@/lib/note-export-client";
+import { NOTE_PRESETS, type NotePreset } from "@/lib/note-presets";
+import {
+	getSession,
+	refineNote,
+	saveDoctorNotes,
+} from "@/services/consultation";
 import { useConsultationStore } from "@/store/consultation";
 import { useSettingsStore } from "@/store/settings";
 import { RichEditor } from "./rich-editor";
 import { Button } from "./ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuGroup,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 
 interface NoteTab {
 	content: string;
@@ -24,13 +45,18 @@ interface NoteTab {
 	label: string;
 }
 
+const AUTOSAVE_DELAY_MS = 2000;
+
 export function DoctorNoteTab() {
 	const patient = useConsultationStore((s) => s.patient);
 	const sessionId = useConsultationStore((s) => s.sessionId);
 	const t = useSettingsStore((s) => s.t);
 	const llmLanguage = useSettingsStore((s) => s.llmLanguage);
 	const [saved, setSaved] = useState(false);
+	const [saving, setSaving] = useState(false);
+	const [saveError, setSaveError] = useState<string | null>(null);
 	const [copied, setCopied] = useState(false);
+	const [exportError, setExportError] = useState<string | null>(null);
 
 	// AI refine state
 	const [refinePrompt, setRefinePrompt] = useState("");
@@ -45,7 +71,83 @@ export function DoctorNoteTab() {
 	const [renamingId, setRenamingId] = useState<string | null>(null);
 	const [renameValue, setRenameValue] = useState("");
 
+	// Loading persisted notes on mount; suppresses autosave until loaded so a
+	// freshly-mounted editor doesn't overwrite saved notes with the empty tab.
+	const [loaded, setLoaded] = useState(false);
+	const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
 	const activeTab = tabs.find((tab) => tab.id === activeTabId);
+
+	// ─── Load persisted notes when the session becomes available ──────
+	useEffect(() => {
+		if (!sessionId) {
+			return;
+		}
+		let cancelled = false;
+		setLoaded(false);
+		getSession(sessionId)
+			.then((state) => {
+				if (cancelled) {
+					return;
+				}
+				const notes = state.doctorNotes ?? [];
+				if (notes.length > 0) {
+					setTabs(notes.map((n) => ({ ...n })));
+					setActiveTabId(notes[0].id);
+				}
+			})
+			.catch(() => {
+				// Fall back to the default empty tab; surface nothing on load.
+			})
+			.finally(() => {
+				if (!cancelled) {
+					setLoaded(true);
+				}
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [sessionId]);
+
+	const persistNotes = useCallback(
+		async (nextTabs: NoteTab[]) => {
+			if (!sessionId) {
+				return;
+			}
+			setSaving(true);
+			setSaveError(null);
+			try {
+				await saveDoctorNotes(sessionId, nextTabs);
+				setSaved(true);
+				setTimeout(() => setSaved(false), 2000);
+			} catch {
+				setSaveError(t.noteSaveError);
+			} finally {
+				setSaving(false);
+			}
+		},
+		[sessionId, t.noteSaveError]
+	);
+
+	// ─── Debounced autosave ───────────────────────────────────────────
+	// Only after the initial load, so we never clobber persisted notes with
+	// the empty default tab. Manual Save remains the guaranteed path.
+	useEffect(() => {
+		if (!(loaded && sessionId)) {
+			return;
+		}
+		if (autosaveTimer.current) {
+			clearTimeout(autosaveTimer.current);
+		}
+		autosaveTimer.current = setTimeout(() => {
+			void persistNotes(tabs);
+		}, AUTOSAVE_DELAY_MS);
+		return () => {
+			if (autosaveTimer.current) {
+				clearTimeout(autosaveTimer.current);
+			}
+		};
+	}, [tabs, loaded, sessionId, persistNotes]);
 
 	const handleContentChange = useCallback(
 		(text: string) => {
@@ -59,30 +161,50 @@ export function DoctorNoteTab() {
 		[activeTabId]
 	);
 
-	const handleRefine = async () => {
-		if (!sessionId || !refinePrompt.trim() || !activeTab) {
+	const runInstruction = useCallback(
+		async (instruction: string, newLabel?: string) => {
+			if (!sessionId || !instruction.trim() || !activeTab) {
+				return;
+			}
+			setRefineLoading(true);
+			setRefineError(null);
+			try {
+				const { result } = await refineNote(
+					sessionId,
+					activeTab.content,
+					instruction.trim(),
+					llmLanguage
+				);
+				setTabs((prev) =>
+					prev.map((tab) =>
+						tab.id === activeTabId
+							? {
+									...tab,
+									content: result,
+									label: newLabel ?? tab.label,
+								}
+							: tab
+					)
+				);
+			} catch {
+				setRefineError(t.refineError);
+			} finally {
+				setRefineLoading(false);
+			}
+		},
+		[activeTab, activeTabId, llmLanguage, sessionId, t.refineError]
+	);
+
+	const handleRefine = () => {
+		if (!refinePrompt.trim()) {
 			return;
 		}
-		setRefineLoading(true);
-		setRefineError(null);
-		try {
-			const { result } = await refineNote(
-				sessionId,
-				activeTab.content,
-				refinePrompt.trim(),
-				llmLanguage
-			);
-			setTabs((prev) =>
-				prev.map((tab) =>
-					tab.id === activeTabId ? { ...tab, content: result } : tab
-				)
-			);
-			setRefinePrompt("");
-		} catch {
-			setRefineError(t.refineError);
-		} finally {
-			setRefineLoading(false);
-		}
+		void runInstruction(refinePrompt);
+		setRefinePrompt("");
+	};
+
+	const handlePreset = (preset: NotePreset) => {
+		void runInstruction(preset.instruction, t[preset.labelKey]);
 	};
 
 	const handleCopyAll = () => {
@@ -137,8 +259,45 @@ export function DoctorNoteTab() {
 	};
 
 	const handleSave = () => {
-		setSaved(true);
-		setTimeout(() => setSaved(false), 2000);
+		if (autosaveTimer.current) {
+			clearTimeout(autosaveTimer.current);
+		}
+		void persistNotes(tabs);
+	};
+
+	const exportMeta = (): ExportMeta => ({
+		title: patient ? `${t.noteDocTitle} — ${patient.name}` : t.noteDocTitle,
+		patientName: patient?.name ?? "",
+		date: new Date().toLocaleDateString(
+			llmLanguage === "th" ? "th-TH" : "en-US",
+			{ year: "numeric", month: "long", day: "numeric" }
+		),
+	});
+
+	const handleExportPdf = () => {
+		setExportError(null);
+		const ok = exportNotesToPdf(tabs, exportMeta());
+		if (!ok) {
+			setExportError(t.exportPopupBlocked);
+		}
+	};
+
+	const handleExportWord = async () => {
+		setExportError(null);
+		try {
+			await exportNotesToDocx(tabs, exportMeta());
+		} catch {
+			setExportError(t.exportError);
+		}
+	};
+
+	const handleExportMarkdown = () => {
+		setExportError(null);
+		try {
+			exportNotesToMarkdown(tabs, exportMeta());
+		} catch {
+			setExportError(t.exportError);
+		}
 	};
 
 	const hasContent = tabs.some((tab) => tab.content.trim());
@@ -157,6 +316,33 @@ export function DoctorNoteTab() {
 					)}
 				</div>
 				<div className="flex items-center gap-2">
+					<DropdownMenu>
+						<DropdownMenuTrigger
+							render={
+								<Button
+									disabled={refineLoading || !sessionId}
+									size="sm"
+									variant="outline"
+								/>
+							}
+						>
+							<FileText className="mr-1.5 h-3.5 w-3.5" />
+							{t.notePresets}
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end" className="w-52">
+							<DropdownMenuGroup>
+								<DropdownMenuLabel>{t.notePresets}</DropdownMenuLabel>
+								{NOTE_PRESETS.map((preset) => (
+									<DropdownMenuItem
+										key={preset.id}
+										onClick={() => handlePreset(preset)}
+									>
+										{t[preset.labelKey]}
+									</DropdownMenuItem>
+								))}
+							</DropdownMenuGroup>
+						</DropdownMenuContent>
+					</DropdownMenu>
 					{hasContent && (
 						<Button onClick={handleCopyAll} size="sm" variant="outline">
 							{copied ? (
@@ -167,16 +353,52 @@ export function DoctorNoteTab() {
 							{copied ? t.soapCopied : t.soapCopy}
 						</Button>
 					)}
+					{hasContent && (
+						<DropdownMenu>
+							<DropdownMenuTrigger
+								render={<Button size="sm" variant="outline" />}
+							>
+								<Download className="mr-1.5 h-3.5 w-3.5" />
+								{t.export}
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end" className="w-52">
+								<DropdownMenuGroup>
+									<DropdownMenuLabel>{t.export}</DropdownMenuLabel>
+									<DropdownMenuItem onClick={handleExportPdf}>
+										{t.exportPdf}
+									</DropdownMenuItem>
+									<DropdownMenuItem onClick={() => void handleExportWord()}>
+										{t.exportWord}
+									</DropdownMenuItem>
+									<DropdownMenuItem onClick={handleExportMarkdown}>
+										{t.exportMarkdown}
+									</DropdownMenuItem>
+								</DropdownMenuGroup>
+							</DropdownMenuContent>
+						</DropdownMenu>
+					)}
 					<Button
+						disabled={saving || !sessionId}
 						onClick={handleSave}
 						size="sm"
 						variant={saved ? "default" : "outline"}
 					>
-						<Save className="mr-1.5 h-3.5 w-3.5" />
-						{saved ? t.noteSaved : t.save}
+						{saving ? (
+							<Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+						) : (
+							<Save className="mr-1.5 h-3.5 w-3.5" />
+						)}
+						{saving ? t.saving : saved ? t.noteSaved : t.save}
 					</Button>
 				</div>
 			</div>
+
+			{/* Save / export error banner */}
+			{(saveError || exportError) && (
+				<div className="bg-destructive/10 px-4 py-2 text-destructive text-xs">
+					{saveError ?? exportError}
+				</div>
+			)}
 
 			{/* Tab bar */}
 			<div className="flex items-end gap-0 overflow-x-auto border-border border-b bg-muted/30 px-2">

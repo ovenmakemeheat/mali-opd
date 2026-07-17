@@ -169,12 +169,32 @@ export const TranscriptSegmentSchema = z
 		id: z.string().optional().openapi({ example: "seg_001" }),
 		text: z.string().openapi({ example: "Doctor: What brings you in today?" }),
 		evidenceId: z.string().optional().openapi({ example: "ev_001" }),
+		aiRefinedAt: z.string().optional().openapi({
+			example: "2024-01-15T10:31:00Z",
+			description: "When AI last refined this transcript segment",
+		}),
+		editedAt: z.string().optional().openapi({
+			example: "2024-01-15T10:32:00Z",
+			description: "When a doctor last edited this transcript segment",
+		}),
 		timestamp: z
 			.string()
 			.optional()
 			.openapi({ example: "2024-01-15T10:30:00Z" }),
 	})
 	.openapi("TranscriptSegment");
+
+// ─── Doctor Note ─────────────────────────────────────────────────────
+export const DoctorNoteSchema = z
+	.object({
+		id: z.string().openapi({ example: "note_1" }),
+		label: z.string().openapi({ example: "OPD Card" }),
+		content: z.string().openapi({
+			example: "# History\n- **BP**: 120/80",
+			description: "Note body stored as markdown",
+		}),
+	})
+	.openapi("DoctorNote");
 
 // ─── Consultation State ──────────────────────────────────────────────
 export const ConsultationStateSchema = z
@@ -193,6 +213,7 @@ export const ConsultationStateSchema = z
 				"Does the pain radiate anywhere?",
 			],
 		}),
+		doctorNotes: z.array(DoctorNoteSchema),
 		createdAt: z.string().openapi({ example: "2024-01-15T10:00:00Z" }),
 		updatedAt: z.string().openapi({ example: "2024-01-15T10:35:00Z" }),
 	})
@@ -220,8 +241,53 @@ export const TranscriptionInputSchema = z
 			example: "th",
 			description: "Language for LLM response (defaults to Thai)",
 		}),
+		autoRefine: z.boolean().optional().openapi({
+			description: "Correct clear transcript errors before clinical analysis",
+		}),
 	})
 	.openapi("TranscriptionInput");
+
+export const UpdateTranscriptInputSchema = z
+	.object({
+		text: z.string().min(1).openapi({
+			example: "Patient reports chest pain for three days.",
+			description: "Doctor-reviewed correction for a transcript segment",
+		}),
+		aiRefined: z.boolean().optional().openapi({
+			description:
+				"Whether this update was produced by AI; manual edits clear the marker",
+		}),
+	})
+	.openapi("UpdateTranscriptInput");
+
+export const UpdateTranscriptResponseSchema = z
+	.object({
+		segment: TranscriptSegmentSchema,
+	})
+	.openapi("UpdateTranscriptResponse");
+
+export const RefineTranscriptInputSchema = z
+	.object({
+		text: z.string().min(1).openapi({
+			example: "Patient reports hedache since yesterday.",
+			description: "Transcript text to correct without changing its meaning",
+		}),
+	})
+	.openapi("RefineTranscriptInput");
+
+export const RefineTranscriptResponseSchema = z
+	.object({
+		text: z.string().openapi({
+			example: "Patient reports headache since yesterday.",
+		}),
+	})
+	.openapi("RefineTranscriptResponse");
+
+export const DeleteTranscriptResponseSchema = z
+	.object({
+		status: z.literal("deleted"),
+	})
+	.openapi("DeleteTranscriptResponse");
 
 export const ChatInputSchema = z
 	.object({
@@ -264,6 +330,20 @@ export const RefineNoteResponseSchema = z
 		}),
 	})
 	.openapi("RefineNoteResponse");
+
+export const SaveNotesInputSchema = z
+	.object({
+		notes: z.array(DoctorNoteSchema).openapi({
+			description: "Full set of doctor-note tabs to persist for the session",
+		}),
+	})
+	.openapi("SaveNotesInput");
+
+export const SaveNotesResponseSchema = z
+	.object({
+		notes: z.array(DoctorNoteSchema),
+	})
+	.openapi("SaveNotesResponse");
 
 // ─── Response Schemas ────────────────────────────────────────────────
 export const AIResponseSchema = z
@@ -340,6 +420,7 @@ export interface AIResponse {
 export type ChecklistItem = z.infer<typeof ChecklistItemSchema>;
 export type ClinicalFact = z.infer<typeof ClinicalFactSchema>;
 export type ConsultationState = z.infer<typeof ConsultationStateSchema>;
+export type DoctorNote = z.infer<typeof DoctorNoteSchema>;
 export type DifferentialDiagnosis = z.infer<typeof DifferentialDiagnosisSchema>;
 export type Evidence = z.infer<typeof EvidenceSchema>;
 export type PatientInfo = z.infer<typeof PatientInfoSchema>;

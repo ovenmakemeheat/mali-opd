@@ -28,7 +28,7 @@ app.use(
 		origin:
 			corsOrigins.length === 1 && corsOrigins[0] === "*" ? "*" : corsOrigins,
 		allowHeaders: ["Content-Type", "Authorization"],
-		allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+		allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 		credentials: true,
 	})
 );
