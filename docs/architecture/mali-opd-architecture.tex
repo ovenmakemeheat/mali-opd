@@ -1,0 +1,856 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{longtable}
+\usepackage{xcolor}
+
+\definecolor{listingbackground}{RGB}{246,247,249}
+\definecolor{listingrule}{RGB}{190,195,202}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue,
+  pdftitle={MALI OPD C4 Software Architecture},
+  pdfauthor={MALI OPD repository},
+}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  backgroundcolor=\color{listingbackground},
+  frame=single,
+  rulecolor=\color{listingrule},
+  breaklines=true,
+  breakatwhitespace=false,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  tabsize=4,
+}
+
+\newcolumntype{L}[1]{>{\arraybackslash}p{#1}}
+\newcommand{\repo}[1]{\path{#1}}
+
+\pagestyle{fancy}
+\raggedbottom
+\fancyhf{}
+\lhead{MALI OPD}
+\rhead{C4 Software Architecture}
+\cfoot{\thepage}
+\setlength{\headheight}{14pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.5em}
+
+\title{\textbf{MALI OPD}\\[0.35em]C4 Software Architecture}
+\author{Architecture documentation generated from the repository}
+\date{24 August 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This document consolidates the MALI OPD C4 architecture views into one
+LaTeX document. It covers the system context, deployable containers, and
+component-level views of the Web Application and API Application. Mermaid
+C4 diagram definitions are retained as source listings so they can be
+rendered separately by a Mermaid-capable tool.
+\end{abstract}
+
+\tableofcontents
+\clearpage
+
+\section{How to read this document}
+
+The architecture is presented from broadest to most detailed:
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{System Context} identifies the doctor, MALI OPD, and external
+        systems.
+  \item \textbf{Container} decomposes MALI OPD into the Web Application, API
+        Application, and Operational Database.
+  \item \textbf{Web Components} describes the browser-side consultation,
+        recording, VAD, audio, API, and evaluation components.
+  \item \textbf{API Components} describes routing, orchestration, the Session
+        Knowledge Base, prompt contracts, model gateways, and the evaluation
+        harness.
+\end{enumerate}
+
+The original Markdown sources remain in:
+
+\begin{itemize}[leftmargin=*]
+  \item \repo{docs/architecture/01-context.md}
+  \item \repo{docs/architecture/02-container.md}
+  \item \repo{docs/architecture/03-component-web-application.md}
+  \item \repo{docs/architecture/03-component-api-application.md}
+\end{itemize}
+
+\section{Level 1 -- System Context -- MALI OPD}
+\label{sec:context}
+
+\begin{description}[leftmargin=3.2cm,style=sameline]
+  \item[Diagram type] System Context
+  \item[Scope] The current MALI OPD system and the people and external
+        services it interacts with.
+  \item[Audience] Clinical stakeholders, product owners, developers, and
+        operations teams.
+\end{description}
+
+\subsection{Overview}
+
+MALI OPD is an ambient outpatient-department (OPD) clinical assistant. A
+doctor uses the system to capture consultation evidence, manage patients and
+consultation sessions, and review or edit AI-assisted clinical outputs such
+as symptoms, clinical facts, differential diagnoses, suggested questions,
+and SOAP notes.
+
+The system relies on OpenRouter for hosted large-language-model (LLM)
+processing and Whisper-compatible speech-to-text (STT). Browser speech
+recognition is an optional platform capability used for interim text in the
+web experience; the backend remains responsible for the authoritative
+transcription and clinical processing flows.
+
+This context view reflects the current source tree. PostgreSQL persistence
+and the in-process session Knowledge Base are internal parts of MALI OPD and
+are expanded in the Container diagram.
+
+\subsection{Diagram}
+
+\begin{lstlisting}
+C4Context
+    title System Context diagram for MALI OPD
+
+    Person(doctor, "Doctor", "Conducts outpatient consultations and reviews or edits AI-assisted clinical outputs.")
+
+    System(mali_opd, "MALI OPD", "Captures consultation evidence, manages patient and session state, and provides AI-assisted clinical support.")
+
+    System_Ext(openrouter, "OpenRouter API", "Hosted HTTPS API providing chat completions and Whisper-compatible speech-to-text.")
+    System_Ext(browser_speech, "Browser Speech Services", "Browser-provided Web Speech API used for interim speech recognition when configured.")
+
+    Rel(doctor, mali_opd, "Records consultations, manages patients, and reviews clinical assistance through")
+    Rel(mali_opd, openrouter, "Sends transcript context and audio for clinical generation and transcription", "HTTPS/JSON")
+    Rel(browser_speech, mali_opd, "Provides interim speech-recognition text to", "Web Speech API")
+\end{lstlisting}
+
+\subsection{Legend}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Person}: a human actor interacting with the system.
+  \item \textbf{System (in scope)}: the MALI OPD product represented by this
+        repository.
+  \item \textbf{External system}: a service or platform capability outside
+        the repository boundary.
+  \item No colors, icons, custom border styles, or dashed relationships are
+        used; Mermaid's default C4 shapes and solid directed arrows apply.
+  \item \textbf{AI} means artificial intelligence; \textbf{API} means
+        application programming interface; \textbf{LLM} means large language
+        model; \textbf{STT} means speech-to-text; \textbf{SOAP} means
+        Subjective, Objective, Assessment, Plan; \textbf{OPD} means
+        outpatient department; \textbf{HTTPS} means HTTP Secure;
+        \textbf{JSON} means JavaScript Object Notation.
+\end{itemize}
+
+\subsection{Elements}
+
+\begin{longtable}{@{}L{0.15\textwidth}L{0.14\textwidth}L{0.25\textwidth}L{0.38\textwidth}@{}}
+\toprule
+\textbf{Element} & \textbf{Type} & \textbf{Technology} & \textbf{Responsibility} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Element} & \textbf{Type} & \textbf{Technology} & \textbf{Responsibility} \\
+\midrule
+\endhead
+Doctor & Person & Browser user & Records a consultation, manages patient/session information, and reviews or edits AI-assisted outputs. \\
+MALI OPD & System & Next.js, Hono/Bun, Prisma, PostgreSQL, OpenRouter integration & Coordinates the consultation workflow from capture through persistence and AI-assisted clinical support. \\
+OpenRouter API & External system & Hosted HTTPS API; OpenAI-compatible chat interface and Whisper model endpoint & Processes clinical prompts, generates structured or free-text assistance, and transcribes uploaded audio. \\
+Browser Speech Services & External system & Browser Web Speech API & Produces interim speech-recognition text for the configured web recording experience. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Key relationships}
+
+\begin{longtable}{@{}L{0.17\textwidth}L{0.17\textwidth}L{0.36\textwidth}L{0.20\textwidth}@{}}
+\toprule
+\textbf{From} & \textbf{To} & \textbf{Intent} & \textbf{Protocol / Technology} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{From} & \textbf{To} & \textbf{Intent} & \textbf{Protocol / Technology} \\
+\midrule
+\endhead
+Doctor & MALI OPD & Records consultations, manages patients, and reviews clinical assistance through & Browser interaction \\
+MALI OPD & OpenRouter API & Sends transcript context and audio for clinical generation and transcription & HTTPS/JSON \\
+Browser Speech Services & MALI OPD & Provides interim speech-recognition text to the web experience & Web Speech API \\
+\bottomrule
+\end{longtable}
+
+\subsection{Notable architectural decisions}
+
+\begin{itemize}[leftmargin=*]
+  \item The context boundary treats persistence as an internal implementation
+        detail. The PostgreSQL database is therefore shown at Container level
+        rather than as an external system here.
+  \item OpenRouter is the single external AI boundary currently visible in the
+        code. Chat-style calls use the OpenAI SDK against OpenRouter's
+        compatible endpoint; audio transcription uses a direct HTTP request
+        to its transcription endpoint.
+  \item Browser speech recognition is represented as an external platform
+        capability because it is supplied by the user's browser rather than
+        implemented by this repository. The configured Whisper path remains
+        the backend transcription boundary.
+  \item Evaluation is an auxiliary capability of the MALI OPD system, not a
+        separate business system or deployable service in the current source
+        tree.
+\end{itemize}
+
+\subsection{Assumptions}
+
+\begin{itemize}[leftmargin=*]
+  \item The production database is PostgreSQL. Existing documentation refers
+        to Supabase PostgreSQL, while
+        \repo{packages/db/docker-compose.yml} provides local PostgreSQL; the
+        deployment provider is not encoded in the application boundary.
+  \item Browser Web Speech behavior may be implemented by the browser or its
+        vendor's speech service. The source code only depends on the browser
+        API and does not identify a specific vendor endpoint.
+  \item The diagram describes the current repository state. The README's
+        reference to an \repo{apps/server} application and the frontend
+        WebSocket helper are not treated as active systems because no matching
+        current backend container or route was found.
+\end{itemize}
+
+\subsection{Links to other levels}
+
+\begin{itemize}[leftmargin=*]
+  \item Downstream: \hyperref[sec:container]{Container diagram} -- deployable
+        applications, database, and external integrations.
+  \item See also: \repo{docs/ARCHITECTURE_FLOW.md}.
+  \item See also: \repo{docs/flow/README.md}.
+\end{itemize}
+
+\section{Level 2 -- Container -- MALI OPD}
+\label{sec:container}
+
+\begin{description}[leftmargin=3.2cm,style=sameline]
+  \item[Diagram type] Container
+  \item[Scope] The independently deployable applications and data store that
+        make up the current MALI OPD system.
+  \item[Audience] Developers, operators, and architects.
+\end{description}
+
+\subsection{Overview}
+
+MALI OPD is implemented as a small TypeScript monorepo with two application
+containers and one PostgreSQL data store. The Next.js web application
+provides the doctor-facing experience and performs optional browser-local
+voice activity detection with Silero VAD through ONNX Runtime Web. The Hono
+API running on Bun owns authentication integration, patient and
+consultation-session operations, AI orchestration, speech-to-text proxying,
+and evaluation routes. PostgreSQL stores durable user, patient,
+consultation, transcript, clinical-state, and doctor-note data through
+Prisma.
+
+The API also maintains an in-process
+\texttt{Map\textless sessionId, KnowledgeBase\textgreater{}} for accumulated
+clinical context. That map is an internal runtime component of the API, not
+an independently deployable container, and is rehydrated from persisted
+consultation state when necessary.
+
+Within the API, Handlebars templates assemble prompts from patient and
+Knowledge Base context, Zod schemas validate structured model responses, and
+an evaluation harness replays versioned clinical fixtures against the same
+production extraction and Knowledge Base functions. These are expanded in
+the Level 3 component views.
+
+\subsection{Diagram}
+
+\begin{lstlisting}
+C4Container
+    title Container diagram for MALI OPD
+
+    Person(doctor, "Doctor", "Conducts outpatient consultations and reviews or edits AI-assisted clinical outputs.")
+
+    System_Boundary(mali_opd, "MALI OPD") {
+        Container(web, "Web Application", "Next.js 16, React 19, Zustand, Silero VAD, ONNX Runtime Web", "Provides the doctor-facing consultation, browser-local speech segmentation, patient, notes, authentication, and evaluation interfaces.")
+        Container(api, "API Application", "Bun, Hono, Better Auth, Handlebars, Zod/OpenAPI, OpenAI SDK", "Provides authenticated patient and session APIs, Knowledge Base and prompt orchestration, speech-to-text proxying, API documentation, and public evaluation routes.")
+        ContainerDb(db, "Operational Database", "PostgreSQL 18 locally, Prisma 7", "Stores Better Auth records, patients, consultation sessions, transcript segments, clinical JSON state, and doctor notes.")
+    }
+
+    System_Ext(openrouter, "OpenRouter API", "Hosted HTTPS API providing chat completions and Whisper-compatible speech-to-text.")
+    System_Ext(browser_speech, "Browser Speech Services", "Browser-provided Web Speech API used for interim speech recognition when configured.")
+
+    Rel(doctor, web, "Records consultations and reviews clinical assistance through")
+    Rel(web, api, "Submits authentication, patient, session, AI, note, and audio requests to", "HTTPS/JSON or multipart/form-data with cookies")
+    Rel(api, web, "Returns session state, transcripts, clinical results, and generated notes to", "HTTPS/JSON")
+    Rel(browser_speech, web, "Provides interim speech-recognition text to", "Web Speech API")
+    Rel(api, db, "Persists users, patients, sessions, transcripts, clinical state, and notes in", "PostgreSQL wire protocol via Prisma")
+    Rel(api, openrouter, "Sends transcript context and WAV audio for extraction, generation, refinement, judging, and transcription", "HTTPS/JSON, OpenAI-compatible API")
+\end{lstlisting}
+
+\subsection{Legend}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Person}: a human actor using the system.
+  \item \textbf{Container}: an independently deployable application or data
+        store. Shared workspace packages such as
+        \repo{@mali-opd/auth}, \repo{@mali-opd/db}, \repo{@mali-opd/env}, and
+        \repo{@mali-opd/vad} are libraries, not containers.
+  \item \textbf{External system}: a service or platform capability outside
+        the MALI OPD deployment boundary.
+  \item \textbf{AI} means artificial intelligence; \textbf{API} means
+        application programming interface; \textbf{SDK} means software
+        development kit; \textbf{LLM} means large language model;
+        \textbf{STT} means speech-to-text; \textbf{VAD} means voice activity
+        detection; \textbf{SOAP} means Subjective, Objective, Assessment,
+        Plan; \textbf{OPD} means outpatient department; \textbf{ONNX} means
+        Open Neural Network Exchange; \textbf{WASM} means WebAssembly;
+        \textbf{JSON} means JavaScript Object Notation; \textbf{WAV} means
+        Waveform Audio File Format; \textbf{HTTPS} means HTTP Secure.
+  \item No custom colors, icons, dashed relationships, or special border
+        semantics are used.
+\end{itemize}
+
+\subsection{Elements}
+
+\begin{longtable}{@{}L{0.18\textwidth}L{0.14\textwidth}L{0.28\textwidth}L{0.32\textwidth}@{}}
+\toprule
+\textbf{Element} & \textbf{Type} & \textbf{Technology} & \textbf{Responsibility} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Element} & \textbf{Type} & \textbf{Technology} & \textbf{Responsibility} \\
+\midrule
+\endhead
+Doctor & Person & Browser user & Captures consultation input and consumes or edits the resulting clinical assistance. \\
+Web Application & Container & Next.js 16, React 19, Zustand, Silero VAD, ONNX Runtime Web & Renders consultation and patient workflows, manages client state, segments speech locally, captures audio, and calls the API with cookie credentials. \\
+API Application & Container & Bun, Hono, Better Auth, Handlebars, Zod/OpenAPI, OpenAI SDK & Enforces authentication, coordinates Knowledge Base and prompt processing, invokes external AI services, persists state, and exposes evaluation tooling. \\
+Operational Database & ContainerDb & PostgreSQL 18 locally, Prisma 7 & Persists Better Auth entities, patient records, consultation sessions, transcripts, clinical JSON arrays, and doctor notes. \\
+OpenRouter API & External system & Hosted HTTPS API; OpenAI-compatible chat and Whisper endpoints & Provides LLM responses for extraction, chat, SOAP generation, refinement, evaluation judging, and speech-to-text results. \\
+Browser Speech Services & External system & Browser Web Speech API & Supplies interim speech-recognition text to the web application when Web Speech or hybrid mode is selected. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Key relationships}
+
+\begin{longtable}{@{}L{0.18\textwidth}L{0.18\textwidth}L{0.35\textwidth}L{0.21\textwidth}@{}}
+\toprule
+\textbf{From} & \textbf{To} & \textbf{Intent} & \textbf{Protocol / Technology} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{From} & \textbf{To} & \textbf{Intent} & \textbf{Protocol / Technology} \\
+\midrule
+\endhead
+Doctor & Web Application & Records consultations and reviews or edits clinical assistance through & Browser interaction \\
+Web Application & API Application & Submits authentication, patient, session, AI, note, and audio requests to & HTTPS/JSON or multipart/form-data; cookie credentials \\
+API Application & Web Application & Returns session state, transcript text, structured clinical results, and generated notes to & HTTPS/JSON \\
+Browser Speech Services & Web Application & Provides interim recognition text for live recording feedback & Web Speech API \\
+API Application & Operational Database & Persists user, patient, session, transcript, clinical-state, and note records in & PostgreSQL wire protocol via Prisma \\
+API Application & OpenRouter API & Sends transcript context for extraction, chat, SOAP generation, note refinement, and evaluation judging & HTTPS/JSON; OpenAI-compatible chat API \\
+API Application & OpenRouter API & Sends base64-encoded WAV audio for speech-to-text transcription & HTTPS/JSON; Whisper endpoint \\
+\bottomrule
+\end{longtable}
+
+\subsection{Notable architectural decisions}
+
+\begin{itemize}[leftmargin=*]
+  \item The web and API applications are separate workspace applications with
+        separate development and build scripts
+        (\repo{apps/web} and \repo{apps/backend}).
+  \item The web application supports Web Speech, Whisper, hybrid, and
+        VAD-assisted recording paths. The VAD path runs Silero locally
+        through ONNX Runtime Web, with the legacy model selected by default
+        and V5 assets also bundled.
+  \item The API is a modular monolith: route groups delegate to consultation,
+        knowledge-base, LLM, speech-to-text, and evaluation services within
+        one Bun process.
+  \item The session Knowledge Base is deliberately in memory for prompt
+        context. It is rehydrated from the PostgreSQL-backed consultation
+        state after a process restart or cache miss; it is not a separate
+        cache service.
+  \item Prompt construction is file-backed and explicit: TypeScript builders
+        inject patient and Knowledge Base context into cached Handlebars
+        \repo{.hbs} templates, while Zod schemas define structured response
+        contracts.
+  \item Transcription processing is serialized per session inside the API to
+        avoid concurrent read-modify-write loss when audio chunks overlap.
+  \item OpenRouter is used for both text generation and speech transcription,
+        but the API uses two integration styles: the OpenAI SDK for chat
+        completions and direct \texttt{fetch} for the audio endpoint.
+  \item The evaluation harness directly reuses the production extraction,
+        prompt, parsing, and Knowledge Base functions. Versioned JSON
+        fixtures drive deterministic scoring and an optional LLM judge; results
+        remain in memory, and the currently public \repo{/v1/eval} routes stay
+        inside the API container.
+\end{itemize}
+
+\subsection{Assumptions}
+
+\begin{itemize}[leftmargin=*]
+  \item The two application containers are intended to deploy independently,
+        based on their separate package scripts and runtime entrypoints. The
+        repository does not include a complete production deployment topology.
+  \item PostgreSQL 18 is the local development database defined by Docker
+        Compose. The actual production provider may be Supabase or another
+        managed PostgreSQL service, as suggested by existing documentation.
+  \item HTTPS is the production protocol; local examples use
+        \repo{http://localhost} URLs. Cookie-based authentication is inferred
+        directly from \repo{credentials: "include"} and Better Auth
+        configuration.
+  \item The WebSocket client helper (\repo{/v1/ws/:sessionId}) is not included
+        in the active container relationships because the current API
+        entrypoint registers no matching WebSocket route.
+  \item The README's \repo{apps/server} reference is stale relative to the
+        current repository tree and is excluded from the container set.
+\end{itemize}
+
+\subsection{Links to other levels}
+
+\begin{itemize}[leftmargin=*]
+  \item Upstream: \hyperref[sec:context]{System Context diagram} -- people,
+        MALI OPD, and external systems.
+  \item Downstream: \hyperref[sec:web-components]{Web Application components}
+        -- consultation UI, recording modes, Silero VAD, audio transport, and
+        evaluation UI.
+  \item Downstream: \hyperref[sec:api-components]{API Application components}
+        -- routing, Knowledge Base, Handlebars prompts, LLM/STT gateways,
+        persistence, and evaluation harness.
+  \item See also: \repo{docs/ARCHITECTURE_FLOW.md}.
+  \item See also: \repo{docs/flow/README.md}.
+  \item See also: \repo{docs/flow/shared-infrastructure.md}.
+\end{itemize}
+
+\section{Level 3 -- Components -- MALI OPD Web Application}
+\label{sec:web-components}
+
+\begin{description}[leftmargin=3.2cm,style=sameline]
+  \item[Diagram type] Component
+  \item[Scope] The internal components of the Web Application that deliver
+        consultation workflows, browser audio processing, API access, and
+        evaluation tooling.
+  \item[Audience] Frontend developers, AI/audio engineers, and technical
+        reviewers.
+\end{description}
+
+\subsection{Overview}
+
+The MALI OPD Web Application is a Next.js client-heavy application. Its
+consultation UI reads and updates a Zustand store, which coordinates
+patient/session operations and selects one of four recording paths: browser
+Web Speech, Whisper chunking, hybrid Web Speech plus Whisper, or Silero
+VAD-assisted Whisper.
+
+The VAD-assisted path runs entirely in the browser until a detected speech
+segment is ready for transcription. The \repo{@mali-opd/vad} workspace
+package captures microphone frames through the Web Audio API, resamples them
+to 16 kHz, runs Silero VAD through ONNX Runtime Web, and emits speech
+segments. The web adapter converts those samples to mono PCM16 WAV and
+uploads only the detected segment to the authenticated API transcription
+route.
+
+The same web container also provides the evaluation dashboard. It sends
+dry-run, fixture replay, scoring, and LLM-judge requests to the API but does
+not implement the evaluation logic itself.
+
+\subsection{Diagram}
+
+\begin{lstlisting}
+C4Component
+    title Component diagram for MALI OPD Web Application
+
+    Person(doctor, "Doctor", "Conducts consultations and reviews or edits AI-assisted clinical outputs.")
+    Container(api, "API Application", "Bun, Hono, TypeScript", "Provides authenticated clinical APIs, transcription, AI orchestration, and evaluation routes.")
+    System_Ext(browser_speech, "Browser Speech Services", "Provides browser-native interim or final speech recognition when configured.")
+
+    Container_Boundary(web, "Web Application") {
+        Component(ui, "Consultation UI", "Next.js 16, React 19, shadcn/ui, Lexical", "Renders patient, consultation, evidence, differential, Knowledge Base, note, and recording interfaces.")
+        Component(state, "Consultation State", "Zustand 5, TypeScript merge helpers", "Owns the active session, transcript, clinical state, recording status, and merge rules for API responses.")
+        Component(recording, "Speech Capture Controller", "MediaRecorder, Web Speech API, Web Audio API", "Selects Web Speech, Whisper, hybrid, or VAD-assisted recording and coordinates transcript callbacks.")
+        Component(vad, "Silero VAD Engine", "@mali-opd/vad, Silero ONNX, ONNX Runtime Web, AudioWorklet", "Runs local voice activity inference, frame segmentation, resampling, and speech start/end detection.")
+        Component(audio, "Audio Encoding and Upload Adapter", "TypeScript, PCM16 WAV, FormData, Fetch API", "Converts recorded or VAD-emitted audio to 16 kHz mono WAV and uploads it for transcription.")
+        Component(api_client, "API and Auth Client", "Fetch API, Better Auth client, TypeScript", "Sends cookie-authenticated clinical and evaluation requests and returns typed responses.")
+        Component(eval_ui, "Evaluation Dashboard", "Next.js, React, custom SVG pipeline UI", "Runs dry steps and fixture suites and displays deterministic scores, Knowledge Base snapshots, and LLM-judge results.")
+    }
+
+    Rel(doctor, ui, "Records consultations and reviews clinical assistance through")
+    Rel(ui, state, "Submits consultation commands and edits to", "React event handlers")
+    Rel(state, ui, "Publishes session, clinical, and recording state to", "Zustand subscriptions")
+    Rel(state, recording, "Starts and stops the configured speech-capture mode through", "In-process TypeScript calls")
+    Rel(browser_speech, recording, "Provides interim or final recognition text to", "Web Speech API")
+    Rel(recording, vad, "Streams microphone frames for local speech segmentation to", "Web Audio API / Float32Array")
+    Rel(vad, audio, "Emits detected 16 kHz speech segments to", "Float32Array callback")
+    Rel(recording, audio, "Provides MediaRecorder chunks for non-VAD Whisper modes to", "WebM/Opus Blob")
+    Rel(audio, api, "Uploads WAV speech segments for transcription to", "HTTPS multipart/form-data with cookies")
+    Rel(api, audio, "Returns transcript text to", "HTTPS/JSON")
+    Rel(audio, state, "Delivers final transcript text for session processing to", "In-process callback")
+    Rel(state, api_client, "Requests patient, session, transcript, chat, SOAP, and note operations through", "In-process Promise calls")
+    Rel(eval_ui, api_client, "Requests dry runs, fixture replay, scores, and LLM judging through", "In-process Promise calls")
+    Rel(api_client, api, "Sends authenticated clinical and evaluation requests to", "HTTPS/JSON with cookies")
+    Rel(api, api_client, "Returns typed clinical and evaluation responses to", "HTTPS/JSON")
+    Rel(api_client, state, "Supplies restored or updated session state to", "In-process Promise results")
+\end{lstlisting}
+
+\subsection{Legend}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Person}: the doctor using the web application.
+  \item \textbf{Component}: a logical grouping of code inside the Web
+        Application container.
+  \item \textbf{Container}: the separately deployable API application outside
+        this component boundary.
+  \item \textbf{External system}: a browser platform capability outside the
+        repository's implementation boundary.
+  \item \textbf{AI} means artificial intelligence; \textbf{UI} means user
+        interface; \textbf{VAD} means voice activity detection;
+        \textbf{ONNX} means Open Neural Network Exchange; \textbf{WASM} means
+        WebAssembly; \textbf{PCM16} means 16-bit pulse-code modulation;
+        \textbf{WAV} means Waveform Audio File Format; \textbf{LLM} means
+        large language model; \textbf{STT} means speech-to-text;
+        \textbf{SOAP} means Subjective, Objective, Assessment, Plan;
+        \textbf{OPD} means outpatient department; \textbf{API} means
+        application programming interface; \textbf{HTTPS} means HTTP Secure;
+        \textbf{JSON} means JavaScript Object Notation.
+  \item No custom colors, icons, dashed relationships, or special border
+        semantics are used.
+\end{itemize}
+
+\subsection{Elements}
+
+\begin{longtable}{@{}L{0.21\textwidth}L{0.18\textwidth}L{0.25\textwidth}L{0.28\textwidth}@{}}
+\toprule
+\textbf{Element} & \textbf{Type} & \textbf{Technology} & \textbf{Responsibility} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Element} & \textbf{Type} & \textbf{Technology} & \textbf{Responsibility} \\
+\midrule
+\endhead
+Doctor & Person & Browser user & Captures consultation input and reviews or edits the resulting clinical assistance. \\
+Consultation UI & Component & Next.js 16, React 19, shadcn/ui, Lexical & Renders patient, consultation, transcript, evidence, Knowledge Base, notes, and recording surfaces. \\
+Consultation State & Component & Zustand 5, TypeScript merge helpers & Coordinates active-session state, recording lifecycle, transcript processing, and merged clinical outputs. \\
+Speech Capture Controller & Component & MediaRecorder, Web Speech API, Web Audio API & Selects and controls Web Speech, Whisper, hybrid, and VAD-assisted recording modes. \\
+Silero VAD Engine & Component & \repo{@mali-opd/vad}, Silero legacy/V5 ONNX models, ONNX Runtime Web, AudioWorklet/ScriptProcessor & Performs browser-local inference and emits speech-bounded 16 kHz audio segments. \\
+Audio Encoding and Upload Adapter & Component & TypeScript, PCM16 WAV, FormData, Fetch API & Converts browser audio to backend-compatible WAV and uploads it for speech-to-text. \\
+API and Auth Client & Component & Fetch API, Better Auth client, typed TypeScript services & Sends cookie-authenticated application calls and returns typed responses. \\
+Evaluation Dashboard & Component & Next.js, React, custom SVG, TypeScript & Visualizes the extraction pipeline and controls dry runs, fixtures, scoring, and LLM judging. \\
+API Application & Container & Bun, Hono, TypeScript & Processes application, transcription, AI, and evaluation requests. \\
+Browser Speech Services & External system & Browser Web Speech API & Supplies interim or final recognition text for Web Speech and hybrid modes. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Key relationships}
+
+\begin{longtable}{@{}L{0.22\textwidth}L{0.22\textwidth}L{0.31\textwidth}L{0.17\textwidth}@{}}
+\toprule
+\textbf{From} & \textbf{To} & \textbf{Intent} & \textbf{Protocol / Technology} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{From} & \textbf{To} & \textbf{Intent} & \textbf{Protocol / Technology} \\
+\midrule
+\endhead
+Doctor & Consultation UI & Records consultations and reviews clinical assistance through & Browser interaction \\
+Consultation UI & Consultation State & Submits commands and edits to & React event handlers \\
+Consultation State & Speech Capture Controller & Starts and stops the selected recording mode through & In-process TypeScript calls \\
+Browser Speech Services & Speech Capture Controller & Provides interim or final recognition text to & Web Speech API \\
+Speech Capture Controller & Silero VAD Engine & Streams microphone frames for speech segmentation to & Web Audio API; Float32Array \\
+Silero VAD Engine & Audio Encoding and Upload Adapter & Emits detected speech segments to & 16 kHz Float32Array callback \\
+Speech Capture Controller & Audio Encoding and Upload Adapter & Provides non-VAD MediaRecorder chunks to & WebM/Opus Blob \\
+Audio Encoding and Upload Adapter & API Application & Uploads WAV speech segments for transcription to & HTTPS multipart/form-data; cookies \\
+API Application & Audio Encoding and Upload Adapter & Returns transcript text to & HTTPS/JSON \\
+Consultation State & API and Auth Client & Requests clinical operations through & In-process Promise calls \\
+Evaluation Dashboard & API and Auth Client & Requests evaluation runs and results through & In-process Promise calls \\
+API and Auth Client & API Application & Sends authenticated clinical and evaluation requests to & HTTPS/JSON; cookies \\
+\bottomrule
+\end{longtable}
+
+\subsection{Notable architectural decisions}
+
+\begin{itemize}[leftmargin=*]
+  \item VAD inference runs locally in the browser, so silence and non-speech
+        frames do not need to be uploaded. Speech-to-text remains a
+        backend-mediated OpenRouter call.
+  \item \repo{MicVAD.new()} is currently invoked without a model override, so
+        \repo{@mali-opd/vad} selects the Silero legacy model by default. Both
+        legacy and V5 ONNX assets are included for selectable future use.
+  \item ONNX Runtime Web executes with one WASM thread in the application
+        adapter. Its WASM files are copied into \repo{public/onnx/} during
+        post-install, while Silero model files are served from
+        \repo{public/}.
+  \item AudioWorklet is preferred for frame processing; ScriptProcessor is the
+        compatibility fallback. Both paths resample microphone audio to the
+        16 kHz frame rate expected by Silero.
+  \item VAD-emitted \repo{Float32Array} samples are encoded directly as mono
+        PCM16 WAV in the browser, avoiding server-side FFmpeg or media
+        conversion.
+  \item The Zustand store remains the client-side source of truth. Backend
+        responses are merged by evidence ID, symptom name, clinical-fact key,
+        and checklist ID/question according to dedicated merge helpers.
+\end{itemize}
+
+\subsection{Assumptions}
+
+\begin{itemize}[leftmargin=*]
+  \item The Silero legacy model is the active production choice because no
+        \repo{model} option is passed by the current web adapter; V5 is
+        available but not selected by that path.
+  \item VAD-assisted recording is used only when the user enables VAD in
+        settings and starts the Whisper recording path. Other providers
+        continue to use their own Web Speech or MediaRecorder behavior.
+  \item Browser support for AudioWorklet, MediaRecorder, Web Speech, and
+        microphone permissions varies. The implementation includes fallbacks
+        but the deployment does not mandate a specific browser vendor.
+  \item The Evaluation Dashboard is treated as a developer-facing component
+        even though its route is present in the same deployed web application.
+\end{itemize}
+
+\subsection{Links to other levels}
+
+\begin{itemize}[leftmargin=*]
+  \item Upstream: \hyperref[sec:container]{Container diagram} -- Web
+        Application, API Application, database, and external systems.
+  \item Related: \hyperref[sec:api-components]{API Application components} --
+        backend processing for the requests emitted by this container.
+  \item See also: \repo{docs/ARCHITECTURE_FLOW.md}.
+\end{itemize}
+
+\section{Level 3 -- Components -- MALI OPD API Application}
+\label{sec:api-components}
+
+\begin{description}[leftmargin=3.2cm,style=sameline]
+  \item[Diagram type] Component
+  \item[Scope] The internal components of the API Application that
+        authenticate requests, orchestrate consultation state, build prompts,
+        invoke models, persist data, and evaluate the clinical AI pipeline.
+  \item[Audience] Backend developers, AI engineers, clinical-evaluation
+        developers, and technical reviewers.
+\end{description}
+
+\subsection{Overview}
+
+The MALI OPD API is a modular monolith running as one Hono/Bun process. HTTP
+routes and Better Auth middleware delegate patient and consultation work to
+the consultation orchestrator. That orchestrator coordinates PostgreSQL
+persistence, a per-session in-memory Knowledge Base, prompt construction, LLM
+processing, and serialized transcript ingestion.
+
+The Knowledge Base is a runtime
+\texttt{Map\textless string, KnowledgeBase\textgreater{}} containing
+transcript entries, evidence, symptoms, clinical facts, differential
+diagnoses, and checklist state. Prompt builders materialize it into a
+five-section text context and inject it into cached Handlebars templates.
+Zod schemas and parsing helpers validate model responses before the
+orchestrator merges them back into the Knowledge Base and PostgreSQL.
+
+The evaluation harness is part of the same API process but remains isolated
+from clinical persistence. It loads versioned JSON fixtures, reuses
+production extraction and Knowledge Base functions directly, computes
+deterministic quality metrics, optionally invokes an LLM judge, and retains
+results in memory.
+
+\subsection{Diagram}
+
+\begin{lstlisting}
+C4Component
+    title Component diagram for MALI OPD API Application
+
+    Container(web, "Web Application", "Next.js 16, React 19, TypeScript", "Sends clinical, audio, authentication, and evaluation requests.")
+    ContainerDb(db, "Operational Database", "PostgreSQL, Prisma 7", "Stores Better Auth, patient, consultation, transcript, clinical-state, and note records.")
+    System_Ext(openrouter, "OpenRouter API", "Provides hosted chat completions and Whisper-compatible speech-to-text.")
+
+    Container_Boundary(api, "API Application") {
+        Component(routes, "HTTP Routing and Authentication", "Hono, Zod/OpenAPI, Better Auth", "Validates requests, resolves authenticated users, publishes OpenAPI routes, and dispatches clinical or evaluation operations.")
+        Component(orchestrator, "Consultation Orchestrator", "TypeScript, Prisma client, per-session Promise queue", "Coordinates patient/session operations, transcript ingestion, persistence, Knowledge Base updates, and AI workflows.")
+        ComponentDb(kb, "Session Knowledge Base", "In-memory TypeScript Map", "Maintains accumulated transcript evidence and structured clinical context for each session.")
+        Component(prompts, "Prompt and Response Contract Pipeline", "Handlebars .hbs, TypeScript builders, Zod schemas", "Builds prompts from patient and Knowledge Base context and validates or repairs structured responses.")
+        Component(llm, "LLM Processing Gateway", "OpenAI SDK, OpenRouter, TypeScript", "Runs clinical extraction, chat, SOAP, transcript refinement, note refinement, and LLM-judge completions.")
+        Component(stt, "Speech-to-Text Gateway", "Fetch API, OpenRouter Whisper", "Encodes uploaded WAV bytes and submits Thai speech-to-text requests.")
+        Component(eval, "Evaluation Harness", "TypeScript, deterministic metrics, LLM-as-judge", "Replays clinical fixtures through production extraction, scores outcomes, and coordinates qualitative judging.")
+        ComponentDb(eval_state, "Evaluation Fixtures and Results", "Versioned JSON files, in-memory Maps", "Provides test cases and holds ephemeral evaluation Knowledge Bases and scored results.")
+    }
+
+    Rel(web, routes, "Submits authentication, clinical, audio, and evaluation requests to", "HTTPS/JSON or multipart/form-data with cookies")
+    Rel(routes, db, "Validates authentication sessions against", "Better Auth via Prisma")
+    Rel(routes, orchestrator, "Dispatches patient, session, transcript, chat, SOAP, and note operations to", "In-process TypeScript calls")
+    Rel(routes, stt, "Dispatches uploaded audio for transcription to", "In-process File object")
+    Rel(routes, eval, "Dispatches dry-run, fixture, scoring, and judge operations to", "In-process TypeScript calls")
+    Rel(orchestrator, db, "Persists and reloads patient and consultation state in", "PostgreSQL wire protocol via Prisma")
+    Rel(orchestrator, kb, "Initializes, rehydrates, merges, and removes session clinical context in", "In-process TypeScript calls")
+    Rel(orchestrator, llm, "Requests extraction, chat, SOAP, and refinement completions from", "In-process async calls")
+    Rel(llm, prompts, "Builds prompts and validates structured model responses through", "In-process TypeScript calls")
+    Rel(prompts, kb, "Builds five-section prompt context from", "In-process TypeScript calls")
+    Rel(llm, openrouter, "Submits clinical prompts for model processing to", "HTTPS/JSON, OpenAI-compatible API")
+    Rel(openrouter, llm, "Returns generated text or structured clinical data to", "HTTPS/JSON")
+    Rel(stt, openrouter, "Submits base64-encoded WAV audio for transcription to", "HTTPS/JSON, Whisper endpoint")
+    Rel(eval, eval_state, "Loads fixtures and stores ephemeral results in", "Filesystem reads and in-memory Map operations")
+    Rel(eval, kb, "Reuses Knowledge Base initialization, context, and merge behavior from", "In-process TypeScript API")
+    Rel(eval, llm, "Replays production extraction and requests qualitative judging through", "In-process async calls")
+\end{lstlisting}
+
+\subsection{Legend}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Container}: a separately deployable neighboring application or
+        data store.
+  \item \textbf{Component}: a logical grouping of code inside the API
+        Application container.
+  \item \textbf{ComponentDb}: state managed inside the API component boundary;
+        it is not independently deployed.
+  \item \textbf{External system}: a hosted service outside the MALI OPD
+        boundary.
+  \item \textbf{AI} means artificial intelligence; \textbf{API} means
+        application programming interface; \textbf{HTTP} means Hypertext
+        Transfer Protocol; \textbf{HTTPS} means HTTP Secure; \textbf{SDK} means
+        software development kit; \textbf{LLM} means large language model;
+        \textbf{STT} means speech-to-text; \textbf{SOAP} means Subjective,
+        Objective, Assessment, Plan; \textbf{OPD} means outpatient department;
+        \textbf{JSON} means JavaScript Object Notation; \textbf{WAV} means
+        Waveform Audio File Format.
+  \item No custom colors, icons, dashed relationships, or special border
+        semantics are used.
+\end{itemize}
+
+\subsection{Elements}
+
+\begin{longtable}{@{}L{0.21\textwidth}L{0.18\textwidth}L{0.25\textwidth}L{0.28\textwidth}@{}}
+\toprule
+\textbf{Element} & \textbf{Type} & \textbf{Technology} & \textbf{Responsibility} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Element} & \textbf{Type} & \textbf{Technology} & \textbf{Responsibility} \\
+\midrule
+\endhead
+Web Application & Container & Next.js 16, React 19, TypeScript & Sends authenticated clinical, audio, and evaluation requests. \\
+Operational Database & ContainerDb & PostgreSQL, Prisma 7 & Durably stores authentication, patient, consultation, transcript, clinical-state, and note records. \\
+OpenRouter API & External system & OpenAI-compatible chat API and Whisper endpoint & Executes hosted LLM and speech-to-text models. \\
+HTTP Routing and Authentication & Component & Hono, Zod/OpenAPI, Better Auth & Validates requests, resolves users from cookies, exposes API documentation, and dispatches work. \\
+Consultation Orchestrator & Component & TypeScript, Prisma client, per-session Promise queue & Coordinates persistence, Knowledge Base lifecycle, transcript processing, and clinical AI workflows. \\
+Session Knowledge Base & ComponentDb & \repo{Map<string, KnowledgeBase>} in Bun memory & Stores transcript entries, evidence, symptoms, facts, differentials, and checklist state for active sessions. \\
+Prompt and Response Contract Pipeline & Component & Handlebars \repo{.hbs}, cached TypeScript renderers, Zod schemas and parse utilities & Injects language, patient, evidence, and Knowledge Base context into prompts and validates model output. \\
+LLM Processing Gateway & Component & OpenAI SDK, OpenRouter, TypeScript & Executes extraction, chat, SOAP, refinement, and LLM-judge completions. \\
+Speech-to-Text Gateway & Component & Fetch API, base64 WAV, OpenRouter Whisper & Converts uploaded audio bytes into OpenRouter transcription requests. \\
+Evaluation Harness & Component & TypeScript runner, deterministic scoring, LLM-as-judge & Replays fixtures through production logic and produces quantitative and qualitative evaluation results. \\
+Evaluation Fixtures and Results & ComponentDb & JSON fixture files, \repo{Map<string, EvalResult>} and isolated evaluation maps & Provides versioned clinical scenarios and holds ephemeral test state and results. \\
+\bottomrule
+\end{longtable}
+
+\subsection{Key relationships}
+
+\begin{longtable}{@{}L{0.22\textwidth}L{0.22\textwidth}L{0.31\textwidth}L{0.17\textwidth}@{}}
+\toprule
+\textbf{From} & \textbf{To} & \textbf{Intent} & \textbf{Protocol / Technology} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{From} & \textbf{To} & \textbf{Intent} & \textbf{Protocol / Technology} \\
+\midrule
+\endhead
+Web Application & HTTP Routing and Authentication & Submits authentication, clinical, audio, and evaluation requests to & HTTPS/JSON or multipart/form-data; cookies \\
+HTTP Routing and Authentication & Operational Database & Validates authentication sessions against & Better Auth via Prisma \\
+HTTP Routing and Authentication & Consultation Orchestrator & Dispatches patient, session, transcript, chat, SOAP, and note operations to & In-process TypeScript calls \\
+HTTP Routing and Authentication & Speech-to-Text Gateway & Dispatches uploaded audio for transcription to & In-process File object \\
+HTTP Routing and Authentication & Evaluation Harness & Dispatches dry-run, fixture, scoring, and judge operations to & In-process TypeScript calls \\
+Consultation Orchestrator & Operational Database & Persists and reloads patient and consultation state in & PostgreSQL wire protocol via Prisma \\
+Consultation Orchestrator & Session Knowledge Base & Initializes, rehydrates, and merges session context in & In-process TypeScript calls \\
+Consultation Orchestrator & LLM Processing Gateway & Requests extraction, chat, SOAP, and refinement completions from & In-process async calls \\
+LLM Processing Gateway & Prompt and Response Contract Pipeline & Builds prompts and validates structured responses through & In-process TypeScript calls \\
+Prompt and Response Contract Pipeline & Session Knowledge Base & Builds accumulated five-section prompt context from & In-process TypeScript calls \\
+LLM Processing Gateway & OpenRouter API & Submits clinical prompts for model processing to & HTTPS/JSON; OpenAI-compatible API \\
+OpenRouter API & LLM Processing Gateway & Returns generated text or structured clinical data to & HTTPS/JSON \\
+Speech-to-Text Gateway & OpenRouter API & Submits base64-encoded WAV audio for transcription to & HTTPS/JSON; Whisper endpoint \\
+Evaluation Harness & Evaluation Fixtures and Results & Loads scenarios and stores ephemeral outcomes in & Filesystem reads and in-memory Map operations \\
+Evaluation Harness & Session Knowledge Base & Reuses session initialization, context construction, and merge behavior from & In-process TypeScript API \\
+Evaluation Harness & LLM Processing Gateway & Replays production extraction and requests qualitative judging through & In-process async calls \\
+\bottomrule
+\end{longtable}
+
+\subsection{Notable architectural decisions}
+
+\begin{itemize}[leftmargin=*]
+  \item The API remains a modular monolith. These components are logical code
+        boundaries inside one Bun process, not independently deployable
+        services.
+  \item The Session Knowledge Base is optimized for repeated prompt
+        construction during an active consultation.
+        \repo{ensureKnowledgeBase()} rehydrates it from the persisted
+        \repo{ConsultationState} after a cache miss or process restart.
+  \item \repo{buildKnowledgeBaseContext()} recomputes a five-section prompt
+        context containing prior transcript history, symptoms, clinical facts,
+        differential diagnoses, and checklist status. The current
+        implementation has no truncation, recency window, cache, or token
+        budget.
+  \item Knowledge Base merges preserve continuity: symptoms merge by name,
+        clinical facts prefer equal-or-higher confidence, differentials
+        replace only when a non-empty set arrives, and checklist updates apply
+        to existing IDs.
+  \item Handlebars templates are loaded synchronously from \repo{.hbs} files,
+        compiled with \repo{noEscape: true}, and cached by template name.
+        TypeScript builders inject patient, language, evidence, transcript,
+        Knowledge Base, and evaluation data.
+  \item Zod schemas define extraction, SOAP, and judge response contracts.
+        Transcription parsing can repair fenced or truncated JSON and retry up
+        to two times; SOAP and judge parsing currently use stricter raw
+        \repo{JSON.parse} behavior.
+  \item The consultation orchestrator serializes transcription processing per
+        session with a Promise queue, protecting the Knowledge Base and
+        PostgreSQL read-modify-write sequence from overlapping audio chunks.
+  \item The evaluation harness calls production extraction and Knowledge Base
+        functions directly rather than going through clinical HTTP routes or
+        PostgreSQL. Deterministic recall, precision, ranking, completion,
+        parse-success, and hallucination metrics are combined with an
+        optional LLM judge.
+  \item Evaluation fixtures are version-controlled JSON files and evaluation
+        results are in memory. The currently mounted \repo{/v1/eval/*} routes
+        are public and are not gated by \repo{NODE_ENV}, despite older design
+        documentation suggesting otherwise.
+  \item Chat-style model calls share one OpenAI SDK client configured for
+        OpenRouter. Speech-to-text deliberately uses a separate direct
+        \repo{fetch} path to the OpenRouter audio endpoint.
+\end{itemize}
+
+\subsection{Assumptions}
+
+\begin{itemize}[leftmargin=*]
+  \item OpenRouter remains the only hosted model provider. Model names are
+        runtime configuration, currently defaulting to a Gemini-family chat
+        model and Whisper Large V3 Turbo for speech-to-text.
+  \item The Session Knowledge Base and evaluation state are ephemeral process
+        memory. PostgreSQL is the durable source for clinical sessions, while
+        evaluation runs are lost on restart.
+  \item The evaluation harness is developer tooling even though its routes are
+        present in the deployed API and currently public.
+  \item Component boundaries follow modules and runtime responsibilities in
+        the current source tree; they do not imply separate deployment or
+        scaling units.
+\end{itemize}
+
+\subsection{Links to other levels}
+
+\begin{itemize}[leftmargin=*]
+  \item Upstream: \hyperref[sec:container]{Container diagram} -- API
+        Application within the complete MALI OPD runtime.
+  \item Related: \hyperref[sec:web-components]{Web Application components} --
+        browser components that call this API.
+  \item See also: \repo{docs/flow/shared-infrastructure.md}.
+  \item See also: \repo{docs/llm_eval_design.md}.
+  \item See also: \repo{docs/flow/06-llm-judge-eval.md}.
+\end{itemize}
+
+\section{Document provenance}
+
+This LaTeX document was assembled from the repository's C4 architecture
+views on 24 August 2026. It is a presentation format for the existing
+architecture content; it does not change application code, deployment
+configuration, or the source Markdown views.
+
+\end{document}
