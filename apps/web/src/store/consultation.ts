@@ -21,6 +21,7 @@ import { useSettingsStore } from "@/store/settings";
 import type {
 	AIResponse,
 	ChecklistItem,
+	ClinicalFact,
 	ConsultationPhase,
 	DifferentialDiagnosis,
 	Evidence,
@@ -32,15 +33,11 @@ import type {
 interface ConsultationStore {
 	addTranscriptSegment: (segment: TranscriptSegment) => void;
 	checklist: ChecklistItem[];
-	clinicalFacts: Array<{
-		key: string;
-		value: string;
-		source: string;
-		confidence: number;
-	}>;
+	clinicalFacts: ClinicalFact[];
 	deleteEvidence: (id: string) => void;
 	deleteTranscriptSegment: (segmentId: string) => Promise<void>;
 	differentials: DifferentialDiagnosis[];
+	editClinicalFact: (key: string, value: string) => void;
 	editEvidence: (id: string, text: string) => void;
 	endSession: () => Promise<void>;
 	error: string | null;
@@ -544,6 +541,14 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 	editEvidence: (id, text) => {
 		set((state) => ({
 			evidences: state.evidences.map((e) => (e.id === id ? { ...e, text } : e)),
+		}));
+	},
+
+	editClinicalFact: (key, value) => {
+		set((state) => ({
+			clinicalFacts: state.clinicalFacts.map((f) =>
+				f.key === key ? { ...f, value } : f
+			),
 		}));
 	},
 

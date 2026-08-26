@@ -25,9 +25,11 @@ import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { classifyFactValue, humanizeKey } from "@/lib/humanize";
+import type { Strings } from "@/lib/i18n";
 import { useConsultationStore } from "@/store/consultation";
 import { useSettingsStore } from "@/store/settings";
-import type { DifferentialDiagnosis } from "@/types";
+import type { ClinicalFact, DifferentialDiagnosis } from "@/types";
 import { Button } from "./ui/button";
 import {
 	DropdownMenu,
@@ -61,8 +63,6 @@ const ICONS: ComponentType<{ className?: string }>[] = [
 	Diabetes,
 	Neurology,
 ];
-
-const INITIAL_PARAMS: { label: string; value: string }[] = [];
 
 function toPriority(isRedFlag: boolean, confidence: number): Priority {
 	if (isRedFlag || confidence >= 0.6) {
@@ -104,11 +104,59 @@ function confidenceLabel(confidence: number): string {
 	return "Low";
 }
 
+function factSourceLabel(source: ClinicalFact["source"], t: Strings): string {
+	if (source === "exam") {
+		return t.factSourceExam;
+	}
+	if (source === "history") {
+		return t.factSourceHistory;
+	}
+	return t.factSourceConversation;
+}
+
+/** Renders a clinical fact's value as a compact badge for boolean-like answers, plain text otherwise. */
+function FactValue({ t, value }: { t: Strings; value: string }) {
+	const kind = classifyFactValue(value);
+	if (kind === "affirmative") {
+		return (
+			<span className="flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary text-xs">
+				<Check className="h-3 w-3" />
+				{t.factYes}
+			</span>
+		);
+	}
+	if (kind === "negative") {
+		return (
+			<span className="flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 font-medium text-muted-foreground text-xs">
+				<X className="h-3 w-3" />
+				{t.factNo}
+			</span>
+		);
+	}
+	if (kind === "unknown") {
+		return (
+			<span className="shrink-0 rounded-full border border-dashed px-2 py-0.5 font-medium text-muted-foreground text-xs">
+				{t.factUnknown}
+			</span>
+		);
+	}
+	return (
+		<span
+			className="max-w-[9rem] truncate text-right font-medium text-foreground text-sm"
+			title={value}
+		>
+			{value}
+		</span>
+	);
+}
+
 export function DynamicSection() {
 	const suggestedQuestions = useConsultationStore((s) => s.suggestedQuestions);
 	const differentials = useConsultationStore((s) => s.differentials);
 	const isProcessing = useConsultationStore((s) => s.isProcessing);
 	const processingStage = useConsultationStore((s) => s.processingStage);
+	const clinicalFacts = useConsultationStore((s) => s.clinicalFacts);
+	const editClinicalFact = useConsultationStore((s) => s.editClinicalFact);
 	const t = useSettingsStore((s) => s.t);
 
 	const suggestions: Suggestion[] = suggestedQuestions.map((q, i) => {
@@ -134,17 +182,17 @@ export function DynamicSection() {
 	const activeIdx = Math.min(selectedIdx, suggestions.length - 1);
 	const current = suggestions[activeIdx];
 
-	const [params, setParams] = useState(INITIAL_PARAMS);
 	const [editingParams, setEditingParams] = useState(false);
-	const [draftParams, setDraftParams] = useState(INITIAL_PARAMS);
+	const [draftFacts, setDraftFacts] = useState(clinicalFacts);
 
 	const handleParamsSave = () => {
-		setParams(draftParams);
+		for (const fact of draftFacts) {
+			editClinicalFact(fact.key, fact.value);
+		}
 		setEditingParams(false);
 	};
 
 	const handleParamsCancel = () => {
-		setDraftParams(params);
 		setEditingParams(false);
 	};
 
@@ -176,7 +224,7 @@ export function DynamicSection() {
 							) : (
 								<Button
 									onClick={() => {
-										setDraftParams(params);
+										setDraftFacts(clinicalFacts);
 										setEditingParams(true);
 									}}
 									size="icon"
@@ -225,31 +273,49 @@ export function DynamicSection() {
 					</CardTitle>
 				</CardHeader>
 				<CardContent className="overflow-y-auto overscroll-contain">
-					{(editingParams ? draftParams : params).map((param, i) => (
-						<div
-							className="flex items-center justify-between border-border border-b border-dashed py-3 last:border-0"
-							key={param.label}
-						>
-							<span className="text-sm tracking-wide">{param.label}</span>
-							{editingParams ? (
-								<Input
-									className="h-7 w-28 px-2 text-right text-sm"
-									onChange={(e) =>
-										setDraftParams((prev) =>
-											prev.map((p, j) =>
-												j === i ? { ...p, value: e.target.value } : p
+					{clinicalFacts.length === 0 ? (
+						<p className="py-3 text-muted-foreground text-sm italic">
+							{t.collectedDataEmpty}
+						</p>
+					) : (
+						(editingParams ? draftFacts : clinicalFacts).map((fact) => (
+							<div
+								className="flex items-center justify-between gap-2 border-border border-b border-dashed py-3 last:border-0"
+								key={fact.key}
+							>
+								<div className="min-w-0 flex-1">
+									<span
+										className="block truncate text-sm tracking-wide"
+										title={humanizeKey(fact.key)}
+									>
+										{humanizeKey(fact.key)}
+									</span>
+									<span className="text-[10px] text-muted-foreground uppercase tracking-wide">
+										{factSourceLabel(fact.source, t)}
+									</span>
+								</div>
+								{editingParams ? (
+									<Input
+										className="h-7 w-28 shrink-0 px-2 text-right text-sm"
+										onChange={(e) =>
+											setDraftFacts((prev) =>
+												prev.map((f) =>
+													f.key === fact.key
+														? { ...f, value: e.target.value }
+														: f
+												)
 											)
-										)
-									}
-									value={draftParams[i]?.value ?? ""}
-								/>
-							) : (
-								<span className="font-medium text-foreground text-sm">
-									{param.value}
-								</span>
-							)}
-						</div>
-					))}
+										}
+										value={
+											draftFacts.find((f) => f.key === fact.key)?.value ?? ""
+										}
+									/>
+								) : (
+									<FactValue t={t} value={fact.value} />
+								)}
+							</div>
+						))
+					)}
 				</CardContent>
 			</Card>
 
