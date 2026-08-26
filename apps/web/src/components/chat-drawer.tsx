@@ -6,6 +6,7 @@ import { chatWithSession } from "@/services";
 import { useConsultationStore } from "@/store/consultation";
 import { useSettingsStore } from "@/store/settings";
 import { ChatMessageContent } from "./chat-message-content";
+import { Marker, MarkerContent, MarkerIcon } from "./ui/marker";
 
 interface ChatMessage {
 	id: string;
@@ -127,14 +128,12 @@ export function ChatDrawer() {
 									</div>
 								))}
 								{isLoading && (
-									<div className="flex justify-start">
-										<div className="flex items-center gap-1.5 rounded bg-muted px-2.5 py-2">
-											<Loader2 className="size-3 animate-spin text-muted-foreground" />
-											<span className="text-muted-foreground text-xs">
-												{t.chatThinking}
-											</span>
-										</div>
-									</div>
+									<Marker>
+										<MarkerIcon>
+											<Loader2 className="animate-spin" />
+										</MarkerIcon>
+										<MarkerContent>{t.chatThinking}</MarkerContent>
+									</Marker>
 								)}
 								<div ref={bottomRef} />
 							</div>

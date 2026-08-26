@@ -69,7 +69,7 @@ const strings = {
 			"มีสัญญาณอันตราย (red flags) หรือไม่",
 			"สรุปภาพรวมทางคลินิกจนถึงตอนนี้",
 		],
-		chatThinking: "กำลังคิด…",
+		chatThinking: "Thinking…",
 		chatPlaceholder: "พิมพ์คำถาม…",
 		chatPlaceholderDisabled: "เริ่มการตรวจก่อน",
 		chatSendAria: "ส่ง",
