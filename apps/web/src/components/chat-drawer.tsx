@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { chatWithSession } from "@/services";
 import { useConsultationStore } from "@/store/consultation";
 import { useSettingsStore } from "@/store/settings";
+import { ChatMessageContent } from "./chat-message-content";
 
 interface ChatMessage {
 	id: string;
@@ -77,10 +78,10 @@ export function ChatDrawer() {
 
 			<div
 				className={`overflow-hidden transition-all duration-300 ease-in-out ${
-					open ? "w-72 opacity-100" : "w-0 opacity-0"
+					open ? "w-96 opacity-100" : "w-0 opacity-0"
 				}`}
 			>
-				<div className="flex h-full w-72 flex-col bg-card ring-1 ring-foreground/10">
+				<div className="flex h-full w-96 flex-col bg-card ring-1 ring-foreground/10">
 					<div className="flex items-center border-b px-3 py-2.5">
 						<span className="font-medium text-sm">{t.chatTitle}</span>
 					</div>
@@ -117,7 +118,11 @@ export function ChatDrawer() {
 													: "bg-muted text-foreground"
 											}`}
 										>
-											{msg.text}
+											{msg.role === "ai" ? (
+												<ChatMessageContent text={msg.text} />
+											) : (
+												msg.text
+											)}
 										</div>
 									</div>
 								))}
