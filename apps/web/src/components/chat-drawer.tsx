@@ -4,19 +4,13 @@ import { BotMessageSquare, Loader2, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { chatWithSession } from "@/services";
 import { useConsultationStore } from "@/store/consultation";
+import { useSettingsStore } from "@/store/settings";
 
 interface ChatMessage {
 	id: string;
 	role: "doctor" | "ai";
 	text: string;
 }
-
-const STARTER_QUESTIONS = [
-	"What is the most likely diagnosis?",
-	"What key questions am I missing?",
-	"Are there any red flags?",
-	"Summarize the clinical picture so far",
-];
 
 export function ChatDrawer() {
 	const [open, setOpen] = useState(false);
@@ -27,6 +21,7 @@ export function ChatDrawer() {
 	const inputRef = useRef<HTMLInputElement>(null);
 
 	const sessionId = useConsultationStore((s) => s.sessionId);
+	const t = useSettingsStore((s) => s.t);
 
 	useEffect(() => {
 		bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -61,7 +56,7 @@ export function ChatDrawer() {
 				{
 					id: `ai-err-${Date.now()}`,
 					role: "ai",
-					text: "Sorry, I couldn't process your question. Please try again.",
+					text: t.chatError,
 				},
 			]);
 		} finally {
@@ -72,7 +67,7 @@ export function ChatDrawer() {
 	return (
 		<div className="flex h-full min-h-0">
 			<button
-				aria-label="Toggle chat"
+				aria-label={t.chatToggleAria}
 				className="flex w-8 items-center justify-center border-x bg-card text-muted-foreground transition-colors hover:text-foreground"
 				onClick={() => setOpen((v) => !v)}
 				type="button"
@@ -87,16 +82,16 @@ export function ChatDrawer() {
 			>
 				<div className="flex h-full w-72 flex-col bg-card ring-1 ring-foreground/10">
 					<div className="flex items-center border-b px-3 py-2.5">
-						<span className="font-medium text-sm">Ask about this patient</span>
+						<span className="font-medium text-sm">{t.chatTitle}</span>
 					</div>
 
 					<div className="flex-1 overflow-y-auto overscroll-contain px-3 py-3">
 						{messages.length === 0 ? (
-							<div className="space-y-2">
-								<p className="mb-3 text-muted-foreground text-xs">
-									Ask a clinical question about this consultation:
+							<div className="flex h-full flex-col justify-end gap-2">
+								<p className="mb-1 text-muted-foreground text-xs">
+									{t.chatIntro}
 								</p>
-								{STARTER_QUESTIONS.map((q) => (
+								{t.chatStarterQuestions.map((q) => (
 									<button
 										className="w-full rounded border border-border px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted/50 disabled:opacity-50"
 										disabled={!sessionId}
@@ -131,7 +126,7 @@ export function ChatDrawer() {
 										<div className="flex items-center gap-1.5 rounded bg-muted px-2.5 py-2">
 											<Loader2 className="size-3 animate-spin text-muted-foreground" />
 											<span className="text-muted-foreground text-xs">
-												Thinking…
+												{t.chatThinking}
 											</span>
 										</div>
 									</div>
@@ -153,14 +148,14 @@ export function ChatDrawer() {
 								}
 							}}
 							placeholder={
-								sessionId ? "Ask a question…" : "Start a session first"
+								sessionId ? t.chatPlaceholder : t.chatPlaceholderDisabled
 							}
 							ref={inputRef}
 							type="text"
 							value={input}
 						/>
 						<button
-							aria-label="Send"
+							aria-label={t.chatSendAria}
 							className="flex size-8 shrink-0 items-center justify-center rounded border border-border bg-background text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
 							disabled={!input.trim() || isLoading || !sessionId}
 							onClick={() => sendMessage(input)}
