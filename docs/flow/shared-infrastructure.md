@@ -17,12 +17,29 @@ export const client = new OpenAI({
 });
 
 export const MODEL = env.PUBLIC_OPENROUTER_MODEL;
+
+const CEREBRAS_ONLY_ROUTING = { only: ["cerebras"], allow_fallbacks: false };
+
+export function createChatCompletion(params) {
+	return client.chat.completions.create({
+		...params,
+		provider: CEREBRAS_ONLY_ROUTING,
+	});
+}
 ```
 
-- Every chat-style call (flows 1–4 and 6) imports `{ client, MODEL }` from here.
+- Every chat-style call (flows 1–4 and 6) calls `createChatCompletion(...)`
+  (importing `MODEL` alongside it) instead of `client.chat.completions.create`
+  directly.
+- `createChatCompletion` injects OpenRouter's `provider` routing field to pin
+  every completion to the Cerebras endpoint, with `allow_fallbacks: false` so a
+  Cerebras outage surfaces as a request error rather than silently serving from
+  a different provider/quantization. To change or lift this pin, edit
+  `CEREBRAS_ONLY_ROUTING` in `llm-client.ts`.
 - The OpenAI SDK is used purely as an HTTP client against the OpenRouter
   endpoint; no OpenAI account is involved.
-- Whisper STT (flow 5) bypasses this client and calls OpenRouter via `fetch`.
+- Whisper STT (flow 5) bypasses this client and calls OpenRouter via `fetch`
+  (unaffected by the Cerebras pin — Cerebras does not serve Whisper).
 
 ### Model env vars
 

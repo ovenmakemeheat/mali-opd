@@ -50,13 +50,15 @@ on the full session knowledge base.
 ## LLM call — `llm.ts:100`
 
 ```ts
-client.chat.completions.create({
+createChatCompletion({
 	model: MODEL,
 	messages: [
 		{ role: "system", content: buildChatSystemPrompt(llmLanguage) },
 		{ role: "user",   content: buildChatUserPrompt(session, kb, question) },
 	],
 });
+// createChatCompletion (llm-client.ts) pins provider routing to Cerebras —
+// see docs/flow/shared-infrastructure.md § "LLM client & model selection"
 ```
 
 - **No `response_format`** — free text.

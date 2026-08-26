@@ -13,7 +13,7 @@ import {
 } from "../prompts";
 import type { AIResponse, ConsultationState, PatientInfo } from "../schemas";
 import type { KnowledgeBase } from "./knowledge-base";
-import { client, MODEL } from "./llm-client";
+import { createChatCompletion, MODEL } from "./llm-client";
 
 const MAX_RETRIES = 2;
 
@@ -39,7 +39,7 @@ export async function processTranscriptionWithLLM(
 
 	let lastRaw = "{}";
 	for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-		const response = await client.chat.completions.create({
+		const response = await createChatCompletion({
 			model: MODEL,
 			// max_tokens: 4096,
 			response_format: { type: "json_object" },
@@ -97,7 +97,7 @@ export async function answerChatWithLLM(
 	question: string,
 	llmLanguage: "th" | "en" = "th"
 ): Promise<string> {
-	const response = await client.chat.completions.create({
+	const response = await createChatCompletion({
 		model: MODEL,
 		messages: [
 			{ role: "system", content: buildChatSystemPrompt(llmLanguage) },
@@ -123,7 +123,7 @@ export async function refineNoteWithLLM(
 	prompt: string,
 	llmLanguage: "th" | "en" = "th"
 ): Promise<string> {
-	const response = await client.chat.completions.create({
+	const response = await createChatCompletion({
 		model: MODEL,
 		messages: [
 			{
@@ -146,7 +146,7 @@ export async function refineNoteWithLLM(
 // ─── Refine Transcript ────────────────────────────────────────────────────────
 
 export async function refineTranscriptWithLLM(text: string): Promise<string> {
-	const response = await client.chat.completions.create({
+	const response = await createChatCompletion({
 		model: MODEL,
 		temperature: 0,
 		messages: [
@@ -173,7 +173,7 @@ export async function generateSoapWithLLM(
 	kb: KnowledgeBase,
 	llmLanguage: "th" | "en" = "th"
 ): Promise<SoapNote> {
-	const response = await client.chat.completions.create({
+	const response = await createChatCompletion({
 		model: MODEL,
 		response_format: { type: "json_object" },
 		messages: [

@@ -70,7 +70,7 @@ suggested questions at 5 each.
 ## LLM call — `llm.ts:42`
 
 ```ts
-client.chat.completions.create({
+createChatCompletion({
 	model: MODEL,                                   // PUBLIC_OPENROUTER_MODEL
 	response_format: { type: "json_object" },
 	messages,
@@ -78,6 +78,8 @@ client.chat.completions.create({
 	// temperature: provider default
 	// stream: false
 });
+// createChatCompletion (llm-client.ts) pins provider routing to Cerebras —
+// see docs/flow/shared-infrastructure.md § "LLM client & model selection"
 ```
 
 ### Retry loop — `llm.ts:41`, `MAX_RETRIES = 2`

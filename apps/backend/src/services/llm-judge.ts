@@ -4,13 +4,13 @@ import {
 	buildJudgeUserPrompt,
 	parseJudgeResponse,
 } from "../prompts";
-import { client, MODEL } from "./llm-client";
+import { createChatCompletion, MODEL } from "./llm-client";
 
 export async function evaluateWithLlmJudge(
 	testCase: EvalTestCase,
 	result: EvalResult
 ): Promise<LlmJudgeResult> {
-	const response = await client.chat.completions.create({
+	const response = await createChatCompletion({
 		model: MODEL,
 		response_format: { type: "json_object" },
 		messages: [

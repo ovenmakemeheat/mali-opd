@@ -65,13 +65,15 @@ no commentary. The markdown is what round-trips through the Lexical editor
 ## LLM call — `llm.ts:126`
 
 ```ts
-client.chat.completions.create({
+createChatCompletion({
 	model: MODEL,
 	messages: [
 		{ role: "system", content: buildRefineNoteSystemPrompt(llmLanguage) },
 		{ role: "user",   content: buildRefineNoteUserPrompt(session, kb, noteContent, prompt) },
 	],
 });
+// createChatCompletion (llm-client.ts) pins provider routing to Cerebras —
+// see docs/flow/shared-infrastructure.md § "LLM client & model selection"
 ```
 
 - **No `response_format`** — free text.

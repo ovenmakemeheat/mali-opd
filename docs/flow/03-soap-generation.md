@@ -45,7 +45,7 @@ States the inline JSON contract: `{ subjective, objective, assessment, plan }`.
 ## LLM call — `llm.ts:157`
 
 ```ts
-client.chat.completions.create({
+createChatCompletion({
 	model: MODEL,
 	response_format: { type: "json_object" },
 	messages: [
@@ -53,6 +53,8 @@ client.chat.completions.create({
 		{ role: "user",   content: buildSoapUserPrompt(session, kb) },
 	],
 });
+// createChatCompletion (llm-client.ts) pins provider routing to Cerebras —
+// see docs/flow/shared-infrastructure.md § "LLM client & model selection"
 ```
 
 - **No `max_tokens`, `temperature`, `stream`.**

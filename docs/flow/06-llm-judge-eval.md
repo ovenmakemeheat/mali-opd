@@ -55,7 +55,7 @@ three scoring axes — **Clinical Accuracy / Completeness / Relevance** (each
 ## LLM call — `llm-judge.ts:13`
 
 ```ts
-client.chat.completions.create({
+createChatCompletion({
 	model: MODEL,                                   // shares PUBLIC_OPENROUTER_MODEL with flows 1–4
 	response_format: { type: "json_object" },
 	messages: [
@@ -63,6 +63,8 @@ client.chat.completions.create({
 		{ role: "user",   content: buildJudgeUserPrompt(testCase, result) },
 	],
 });
+// createChatCompletion (llm-client.ts) pins provider routing to Cerebras —
+// see docs/flow/shared-infrastructure.md § "LLM client & model selection"
 ```
 
 - **No `max_tokens`, `temperature`, `stream`.**
