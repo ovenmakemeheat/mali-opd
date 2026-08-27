@@ -1,4 +1,8 @@
 import { MOCKUP_MODE } from "@/lib/config";
+import {
+	buildHeatstrokeTrendAnswer,
+	isHeatstrokeTrendQuestion,
+} from "@/lib/heatstroke-trend";
 
 import type {
 	AIResponse,
@@ -123,6 +127,11 @@ export function chatWithSession(input: {
 	sessionId: string;
 	question: string;
 }): Promise<{ answer: string }> {
+	if (isHeatstrokeTrendQuestion(input.question)) {
+		return new Promise((resolve) =>
+			setTimeout(() => resolve({ answer: buildHeatstrokeTrendAnswer() }), 600)
+		);
+	}
 	if (MOCKUP_MODE) {
 		return new Promise((resolve) =>
 			setTimeout(

@@ -1,10 +1,11 @@
-import { AlertTriangle, Info } from "lucide-react";
+import { AlertTriangle, Info, TrendingUp } from "lucide-react";
 import { Fragment } from "react";
 import type {
 	BadgeTone,
 	CalloutTone,
 	ChatBlock,
 	InlineNode,
+	TrendCardData,
 } from "@/lib/chat-markdown";
 import { parseChatMarkdown } from "@/lib/chat-markdown";
 
@@ -123,7 +124,61 @@ function CalloutBlockView({
 	);
 }
 
+function TrendCardView({ data }: { data: TrendCardData }) {
+	const max = Math.max(...data.points.map((p) => p.value), 1);
+	return (
+		<div className="rounded border border-border bg-muted/30 p-2.5">
+			<div className="mb-2 min-w-0">
+				<p className="truncate font-semibold text-xs">{data.title}</p>
+				{data.location && (
+					<p className="truncate text-[10px] text-muted-foreground">
+						{data.location}
+					</p>
+				)}
+			</div>
+			<div className="flex h-16 items-end gap-1.5">
+				{data.points.map((p, i) => (
+					<div
+						className="flex h-full flex-1 flex-col items-end justify-end"
+						// biome-ignore lint/suspicious/noArrayIndexKey: points are derived fresh from parsed data on every render and never reordered in place
+						key={i}
+					>
+						<div
+							className="w-full rounded-t bg-primary/70"
+							style={{ height: `${Math.max((p.value / max) * 100, 6)}%` }}
+							title={`${p.label}: ${p.value}${data.unit ? ` ${data.unit}` : ""}`}
+						/>
+					</div>
+				))}
+			</div>
+			<div className="mt-1 flex gap-1.5">
+				{data.points.map((p, i) => (
+					<span
+						className="flex-1 truncate text-center text-[9px] text-muted-foreground"
+						// biome-ignore lint/suspicious/noArrayIndexKey: points are derived fresh from parsed data on every render and never reordered in place
+						key={i}
+					>
+						{p.label}
+					</span>
+				))}
+			</div>
+			{data.delta && (
+				<div className="mt-2 flex items-center gap-1 font-medium text-destructive text-xs">
+					<TrendingUp className="size-3.5" />
+					{data.delta}
+				</div>
+			)}
+			{data.source && (
+				<p className="mt-1 text-[10px] text-muted-foreground">{data.source}</p>
+			)}
+		</div>
+	);
+}
+
 function ChatBlockView({ block }: { block: ChatBlock }) {
+	if (block.type === "trend") {
+		return <TrendCardView data={block.data} />;
+	}
 	if (block.type === "table") {
 		return <TableBlockView header={block.header} rows={block.rows} />;
 	}

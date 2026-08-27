@@ -21,6 +21,21 @@ ChatDrawer.sendMessage()
 Doctor types a question (or clicks a starter question) in the right-rail
 `ChatDrawer`.
 
+### Client-side seeded answer (bypasses the LLM call)
+
+`chatWithSession` (`apps/web/src/services/index.ts`) checks
+`isHeatstrokeTrendQuestion(question)` (`lib/heatstroke-trend.ts`) *before* the
+`MOCKUP_MODE` branch. If the question matches (Thai/English heatstroke
+keywords — "ลมแดด", "ฮีทสโตรก", "heat stroke", "heat exhaustion", etc.), it
+resolves with a canned `buildHeatstrokeTrendAnswer()` string after a fake
+600ms delay and **never calls the backend** — this applies in both mock and
+real (`MOCKUP_MODE=false`) modes. It's a demo seed (frames the answer as "we
+searched a database and found a rising local trend"), not a real
+epidemiology data source. Case counts are kept single-digit (2→9 over 4
+weeks) and the delta is stated as a raw count change rather than a
+percentage, so the numbers read as a plausible single-clinic trend rather
+than an implausible spike.
+
 ## Input
 
 `answerChatWithLLM(session, kb, question, llmLanguage)` — `llm.ts:94`:
@@ -134,6 +149,14 @@ None — `response.choices[0]?.message?.content?.trim() ?? "Unable to generate a
   ≥40%, low/green otherwise) — this is auto-detected from the model's own
   differential-diagnosis-with-percentage phrasing, not a new syntax the model
   has to learn.
+  A ` ```trend ` fenced JSON block (validated against `TrendCardSchema` in
+  `chat-markdown.ts`) renders as a small bar-chart card (`TrendCardView` in
+  `chat-message-content.tsx`) — title, optional location, a bar per data
+  point, and an optional delta line. This is **not** part of the LLM's
+  prompted markdown spec above; it only exists for the client-seeded
+  heatstroke-trend answer (see "Trigger" above). Invalid JSON in a
+  `` ```trend `` fence falls back to a plain paragraph rather than throwing,
+  since a real model answer could in theory contain that fence sequence.
   **Never rendered via `dangerouslySetInnerHTML`, and no model-provided CSS
   is ever applied** — chat answers are untrusted model output, so only this
   fixed, hand-parsed subset is ever turned into markup; all class names/icons
@@ -175,3 +198,5 @@ None — `response.choices[0]?.message?.content?.trim() ?? "Unable to generate a
 - `apps/web/src/components/chat-message-content.tsx`
 - `apps/web/src/lib/chat-markdown.ts` (`parseChatMarkdown`)
 - `apps/web/src/services/consultation.ts` (`chatSession`)
+- `apps/web/src/services/index.ts` (`chatWithSession`)
+- `apps/web/src/lib/heatstroke-trend.ts`

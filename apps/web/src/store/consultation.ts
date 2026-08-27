@@ -143,7 +143,7 @@ export const useConsultationStore = create<ConsultationStore>((set, get) => ({
 			const state = await createConsultationSession(patient);
 			set({
 				sessionId: state.sessionId,
-				patient,
+				patient: state.patient ?? patient,
 				evidences: state.evidences,
 				symptoms: state.symptoms,
 				checklist: state.checklist,

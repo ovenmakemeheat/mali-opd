@@ -18,10 +18,11 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { getSessionList } from "@/services";
+import { getSessionList, updateExistingPatient } from "@/services";
 import type { SessionSummary } from "@/services/consultation";
 import { useConsultationStore } from "@/store/consultation";
 import { useSettingsStore } from "@/store/settings";
+import { resolveDemoPatient } from "./session-panel-utils";
 import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
 
@@ -335,13 +336,21 @@ export function SessionPanel() {
 	const handleNewSession = async (name: string) => {
 		setSubmitting(true);
 		try {
+			const demo = resolveDemoPatient(name);
 			await startSession({
 				id: "",
-				name,
-				age: null,
-				gender: null,
+				name: demo?.name ?? name,
+				age: demo?.age ?? null,
+				gender: demo?.gender ?? null,
 				history: [],
 			});
+			if (demo) {
+				const { patient, setPatient } = useConsultationStore.getState();
+				if (patient) {
+					await updateExistingPatient(patient.id, { vitals: demo.vitals });
+					setPatient({ ...patient, vitals: demo.vitals });
+				}
+			}
 			setShowNewForm(false);
 			const newId = useConsultationStore.getState().sessionId;
 			if (newId) {

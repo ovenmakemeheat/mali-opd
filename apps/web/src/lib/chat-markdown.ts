@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export type BadgeTone = "high" | "medium" | "low";
 
 export type InlineNode =
@@ -8,11 +10,22 @@ export type InlineNode =
 
 export type CalloutTone = "info" | "warning";
 
+export const TrendCardSchema = z.object({
+	title: z.string(),
+	location: z.string().optional(),
+	unit: z.string().optional(),
+	points: z.array(z.object({ label: z.string(), value: z.number() })).min(1),
+	delta: z.string().optional(),
+	source: z.string().optional(),
+});
+export type TrendCardData = z.infer<typeof TrendCardSchema>;
+
 export type ChatBlock =
 	| { type: "paragraph"; lines: InlineNode[][] }
 	| { type: "list"; ordered: boolean; items: InlineNode[][] }
 	| { type: "table"; header: InlineNode[][]; rows: InlineNode[][][] }
-	| { type: "callout"; tone: CalloutTone; lines: InlineNode[][] };
+	| { type: "callout"; tone: CalloutTone; lines: InlineNode[][] }
+	| { type: "trend"; data: TrendCardData };
 
 const BOLD_REGEX = /\*\*(.+?)\*\*/g;
 const ITALIC_REGEX = /\*(.+?)\*/g;
@@ -143,6 +156,15 @@ function isTableSeparatorRow(line: string): boolean {
  * newlines (e.g. a run-on numbered list on one line) despite being told not
  * to use HTML. This isn't HTML support — the tag is consumed as a line-break
  * signal and never reaches the DOM.
+ *
+ * A ` ```trend ` fenced block containing a JSON object (validated against
+ * `TrendCardSchema`) renders as a small bar-chart card. This is *not* part
+ * of the LLM's markdown spec — the model is never prompted to emit it — it
+ * only exists for client-seeded canned answers (e.g. the heatstroke-trend
+ * demo in `lib/heatstroke-trend.ts`). Invalid JSON falls back to a plain
+ * paragraph instead of throwing, since this can still receive arbitrary
+ * (untrusted) model text if a real answer happens to contain a ```trend
+ * fence.
  */
 export function parseChatMarkdown(text: string): ChatBlock[] {
 	const blocks: ChatBlock[] = [];
@@ -177,6 +199,33 @@ export function parseChatMarkdown(text: string): ChatBlock[] {
 			flushParagraph();
 			flushList();
 			i++;
+			continue;
+		}
+
+		if (line === "```trend") {
+			flushParagraph();
+			flushList();
+			const jsonLines: string[] = [];
+			i++;
+			while (i < lines.length && (lines[i] ?? "").trim() !== "```") {
+				jsonLines.push(lines[i] ?? "");
+				i++;
+			}
+			i++; // skip closing fence
+			const parsed = TrendCardSchema.safeParse(
+				(() => {
+					try {
+						return JSON.parse(jsonLines.join("\n"));
+					} catch {
+						return null;
+					}
+				})()
+			);
+			if (parsed.success) {
+				blocks.push({ type: "trend", data: parsed.data });
+			} else {
+				blocks.push({ type: "paragraph", lines: jsonLines.map(parseInline) });
+			}
 			continue;
 		}
 

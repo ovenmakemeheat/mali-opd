@@ -448,10 +448,10 @@ export function DynamicSection() {
 											Supporting Evidence
 										</p>
 										<div className="flex flex-wrap gap-1.5">
-											{current.diff.supportingEvidence.map((e) => (
+											{current.diff.supportingEvidence.map((e, i) => (
 												<span
 													className="rounded bg-primary/10 px-1.5 py-0.5 text-primary text-xs"
-													key={e.text}
+													key={`${e.text}-${i}`}
 												>
 													{e.text}
 												</span>
@@ -467,10 +467,10 @@ export function DynamicSection() {
 											Missing Evidence
 										</p>
 										<div className="flex flex-col">
-											{current.diff.missingEvidence.map((e) => (
+											{current.diff.missingEvidence.map((e, i) => (
 												<div
 													className="flex items-center justify-between border-border border-b border-dashed py-1.5 last:border-0"
-													key={e.text}
+													key={`${e.text}-${i}`}
 												>
 													<span className="text-sm">{e.text}</span>
 													<span

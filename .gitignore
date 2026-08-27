@@ -51,3 +51,6 @@ temp
 
 # VAD vendored runtime assets (regenerated from node_modules via copy:vad)
 apps/web/public/onnx
+
+# Local DB backups
+backups/

@@ -283,4 +283,38 @@ describe("parseChatMarkdown", () => {
 			},
 		]);
 	});
+
+	it("parses a ```trend fenced block into a trend chart block", () => {
+		const text = [
+			"Before text.",
+			"```trend",
+			'{"title":"Cases","points":[{"label":"W1","value":1},{"label":"W2","value":2}]}',
+			"```",
+			"After text.",
+		].join("\n");
+		expect(parseChatMarkdown(text)).toEqual([
+			{ type: "paragraph", lines: [[{ type: "text", value: "Before text." }]] },
+			{
+				type: "trend",
+				data: {
+					title: "Cases",
+					points: [
+						{ label: "W1", value: 1 },
+						{ label: "W2", value: 2 },
+					],
+				},
+			},
+			{ type: "paragraph", lines: [[{ type: "text", value: "After text." }]] },
+		]);
+	});
+
+	it("falls back to a paragraph when the ```trend block has invalid JSON", () => {
+		const text = ["```trend", "not valid json", "```"].join("\n");
+		expect(parseChatMarkdown(text)).toEqual([
+			{
+				type: "paragraph",
+				lines: [[{ type: "text", value: "not valid json" }]],
+			},
+		]);
+	});
 });
