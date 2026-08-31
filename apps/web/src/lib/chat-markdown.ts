@@ -20,12 +20,61 @@ export const TrendCardSchema = z.object({
 });
 export type TrendCardData = z.infer<typeof TrendCardSchema>;
 
+export const GeoTrendCardSchema = z.object({
+	title: z.string(),
+	district: z.string().optional(),
+	unit: z.string().optional(),
+	points: z.array(z.object({ label: z.string(), value: z.number() })).min(1),
+	nearbyDistricts: z
+		.array(z.object({ name: z.string(), value: z.number() }))
+		.optional(),
+	delta: z.string().optional(),
+	source: z.string().optional(),
+});
+export type GeoTrendCardData = z.infer<typeof GeoTrendCardSchema>;
+
+export const HospitalDbCardSchema = z.object({
+	title: z.string(),
+	records: z
+		.array(
+			z.object({
+				hospital: z.string(),
+				date: z.string(),
+				finding: z.string(),
+				matchConfidence: z.number().optional(),
+			})
+		)
+		.min(1),
+	lastSyncedAt: z.string().optional(),
+	networkSize: z.number().optional(),
+});
+export type HospitalDbCardData = z.infer<typeof HospitalDbCardSchema>;
+
+export const PharmacyCardSchema = z.object({
+	title: z.string(),
+	items: z
+		.array(
+			z.object({
+				drug: z.string(),
+				status: z.enum(["good", "low", "out"]),
+				pharmacy: z.string(),
+				distance: z.string().optional(),
+				updatedAt: z.string().optional(),
+			})
+		)
+		.min(1),
+});
+export type PharmacyCardData = z.infer<typeof PharmacyCardSchema>;
+
 export type ChatBlock =
 	| { type: "paragraph"; lines: InlineNode[][] }
 	| { type: "list"; ordered: boolean; items: InlineNode[][] }
 	| { type: "table"; header: InlineNode[][]; rows: InlineNode[][][] }
 	| { type: "callout"; tone: CalloutTone; lines: InlineNode[][] }
-	| { type: "trend"; data: TrendCardData };
+	| { type: "trend"; data: TrendCardData }
+	| { type: "geo-trend"; data: GeoTrendCardData }
+	| { type: "hospital-db"; data: HospitalDbCardData }
+	| { type: "pharmacy"; data: PharmacyCardData };
 
 const BOLD_REGEX = /\*\*(.+?)\*\*/g;
 const ITALIC_REGEX = /\*(.+?)\*/g;
@@ -36,6 +85,34 @@ const BLOCKQUOTE_LINE_REGEX = /^>\s?(.*)$/;
 const WARNING_MARKER_REGEX = /^(?:⚠️|🚩)\s*/;
 const BR_TAG_REGEX = /<br\s*\/?>/gi;
 const PERCENT_BADGE_REGEX = /\((\d{1,3})\s?%\)/;
+const CARD_FENCE_OPEN_REGEX = /^```(trend|geo-trend|hospital-db|pharmacy)$/;
+
+/**
+ * Validates a fenced block's parsed JSON against the schema for its fence
+ * name and wraps it as the matching `ChatBlock` variant. Returns `null` on
+ * schema failure so the caller falls back to a plain paragraph — used for
+ * client-seeded canned answers only (see `lib/heatstroke-trend.ts` and
+ * siblings), never emitted by the LLM's prompted markdown spec.
+ */
+function parseCardFenceBlock(
+	fenceName: string,
+	json: unknown
+): ChatBlock | null {
+	if (fenceName === "trend") {
+		const parsed = TrendCardSchema.safeParse(json);
+		return parsed.success ? { type: "trend", data: parsed.data } : null;
+	}
+	if (fenceName === "geo-trend") {
+		const parsed = GeoTrendCardSchema.safeParse(json);
+		return parsed.success ? { type: "geo-trend", data: parsed.data } : null;
+	}
+	if (fenceName === "hospital-db") {
+		const parsed = HospitalDbCardSchema.safeParse(json);
+		return parsed.success ? { type: "hospital-db", data: parsed.data } : null;
+	}
+	const parsed = PharmacyCardSchema.safeParse(json);
+	return parsed.success ? { type: "pharmacy", data: parsed.data } : null;
+}
 
 /** Splits leftover (non-bold) text on single `*italic*` spans. */
 function parseItalic(text: string): InlineNode[] {
@@ -157,14 +234,16 @@ function isTableSeparatorRow(line: string): boolean {
  * to use HTML. This isn't HTML support — the tag is consumed as a line-break
  * signal and never reaches the DOM.
  *
- * A ` ```trend ` fenced block containing a JSON object (validated against
- * `TrendCardSchema`) renders as a small bar-chart card. This is *not* part
- * of the LLM's markdown spec — the model is never prompted to emit it — it
- * only exists for client-seeded canned answers (e.g. the heatstroke-trend
- * demo in `lib/heatstroke-trend.ts`). Invalid JSON falls back to a plain
- * paragraph instead of throwing, since this can still receive arbitrary
- * (untrusted) model text if a real answer happens to contain a ```trend
- * fence.
+ * A ` ```trend `/` ```geo-trend `/` ```hospital-db `/` ```pharmacy ` fenced
+ * block containing a JSON object (validated against the matching card
+ * schema, see `parseCardFenceBlock`) renders as a small card. None of these
+ * are part of the LLM's markdown spec — the model is never prompted to emit
+ * them — they only exist for client-seeded canned answers (`lib/heatstroke-
+ * trend.ts`, `lib/geo-trend-demo.ts`, `lib/hospital-db-demo.ts`,
+ * `lib/pharmacy-demo.ts`). Invalid or schema-failing JSON falls back to a
+ * plain paragraph instead of throwing, since this can still receive
+ * arbitrary (untrusted) model text if a real answer happens to contain one
+ * of these fences.
  */
 export function parseChatMarkdown(text: string): ChatBlock[] {
 	const blocks: ChatBlock[] = [];
@@ -202,9 +281,11 @@ export function parseChatMarkdown(text: string): ChatBlock[] {
 			continue;
 		}
 
-		if (line === "```trend") {
+		const cardFenceMatch = line.match(CARD_FENCE_OPEN_REGEX);
+		if (cardFenceMatch) {
 			flushParagraph();
 			flushList();
+			const fenceName = cardFenceMatch[1] ?? "";
 			const jsonLines: string[] = [];
 			i++;
 			while (i < lines.length && (lines[i] ?? "").trim() !== "```") {
@@ -212,20 +293,17 @@ export function parseChatMarkdown(text: string): ChatBlock[] {
 				i++;
 			}
 			i++; // skip closing fence
-			const parsed = TrendCardSchema.safeParse(
-				(() => {
-					try {
-						return JSON.parse(jsonLines.join("\n"));
-					} catch {
-						return null;
-					}
-				})()
+			const json = (() => {
+				try {
+					return JSON.parse(jsonLines.join("\n"));
+				} catch {
+					return null;
+				}
+			})();
+			const cardBlock = parseCardFenceBlock(fenceName, json);
+			blocks.push(
+				cardBlock ?? { type: "paragraph", lines: jsonLines.map(parseInline) }
 			);
-			if (parsed.success) {
-				blocks.push({ type: "trend", data: parsed.data });
-			} else {
-				blocks.push({ type: "paragraph", lines: jsonLines.map(parseInline) });
-			}
 			continue;
 		}
 

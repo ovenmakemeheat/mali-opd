@@ -1,8 +1,14 @@
 import { MOCKUP_MODE } from "@/lib/config";
+import { buildGeoTrendAnswer, isGeoTrendQuestion } from "@/lib/geo-trend-demo";
 import {
 	buildHeatstrokeTrendAnswer,
 	isHeatstrokeTrendQuestion,
 } from "@/lib/heatstroke-trend";
+import {
+	buildHospitalDbAnswer,
+	isHospitalDbQuestion,
+} from "@/lib/hospital-db-demo";
+import { buildPharmacyAnswer, isPharmacyQuestion } from "@/lib/pharmacy-demo";
 
 import type {
 	AIResponse,
@@ -123,13 +129,36 @@ export function checkBackendHealth(): Promise<{ status: string }> {
 	return checkHealth();
 }
 
+/**
+ * Client-seeded canned answers, checked before the LLM/mock branches — each
+ * detector/builder pair lives in its own `lib/*-demo.ts` file (see
+ * `lib/heatstroke-trend.ts` for the original). Returns `null` when no demo
+ * question matches, so `chatWithSession` falls through to the real flow.
+ */
+function getSeededDemoAnswer(question: string): string | null {
+	if (isHeatstrokeTrendQuestion(question)) {
+		return buildHeatstrokeTrendAnswer();
+	}
+	if (isGeoTrendQuestion(question)) {
+		return buildGeoTrendAnswer();
+	}
+	if (isHospitalDbQuestion(question)) {
+		return buildHospitalDbAnswer();
+	}
+	if (isPharmacyQuestion(question)) {
+		return buildPharmacyAnswer();
+	}
+	return null;
+}
+
 export function chatWithSession(input: {
 	sessionId: string;
 	question: string;
 }): Promise<{ answer: string }> {
-	if (isHeatstrokeTrendQuestion(input.question)) {
+	const seededAnswer = getSeededDemoAnswer(input.question);
+	if (seededAnswer) {
 		return new Promise((resolve) =>
-			setTimeout(() => resolve({ answer: buildHeatstrokeTrendAnswer() }), 600)
+			setTimeout(() => resolve({ answer: seededAnswer }), 600)
 		);
 	}
 	if (MOCKUP_MODE) {

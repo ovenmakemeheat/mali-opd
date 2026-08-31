@@ -317,4 +317,113 @@ describe("parseChatMarkdown", () => {
 			},
 		]);
 	});
+
+	it("parses a ```geo-trend fenced block into a geo-trend block", () => {
+		const text = [
+			"```geo-trend",
+			'{"title":"ACS cases","district":"Huai Khwang","points":[{"label":"W1","value":2},{"label":"W2","value":9}],"nearbyDistricts":[{"name":"Din Daeng","value":6}],"delta":"+7"}',
+			"```",
+		].join("\n");
+		expect(parseChatMarkdown(text)).toEqual([
+			{
+				type: "geo-trend",
+				data: {
+					title: "ACS cases",
+					district: "Huai Khwang",
+					points: [
+						{ label: "W1", value: 2 },
+						{ label: "W2", value: 9 },
+					],
+					nearbyDistricts: [{ name: "Din Daeng", value: 6 }],
+					delta: "+7",
+				},
+			},
+		]);
+	});
+
+	it("falls back to a paragraph when the ```geo-trend block fails schema validation", () => {
+		const text = ["```geo-trend", '{"title":"Missing points"}', "```"].join(
+			"\n"
+		);
+		expect(parseChatMarkdown(text)).toEqual([
+			{
+				type: "paragraph",
+				lines: [[{ type: "text", value: '{"title":"Missing points"}' }]],
+			},
+		]);
+	});
+
+	it("parses a ```hospital-db fenced block into a hospital-db block", () => {
+		const text = [
+			"```hospital-db",
+			'{"title":"Cross-hospital search","records":[{"hospital":"Rajavithi","date":"2025-02-14","finding":"Stress test negative","matchConfidence":0.98}],"lastSyncedAt":"2h ago","networkSize":3}',
+			"```",
+		].join("\n");
+		expect(parseChatMarkdown(text)).toEqual([
+			{
+				type: "hospital-db",
+				data: {
+					title: "Cross-hospital search",
+					records: [
+						{
+							hospital: "Rajavithi",
+							date: "2025-02-14",
+							finding: "Stress test negative",
+							matchConfidence: 0.98,
+						},
+					],
+					lastSyncedAt: "2h ago",
+					networkSize: 3,
+				},
+			},
+		]);
+	});
+
+	it("falls back to a paragraph when the ```hospital-db block has an empty records array", () => {
+		const text = [
+			"```hospital-db",
+			'{"title":"No records","records":[]}',
+			"```",
+		].join("\n");
+		expect(parseChatMarkdown(text)).toEqual([
+			{
+				type: "paragraph",
+				lines: [
+					[{ type: "text", value: '{"title":"No records","records":[]}' }],
+				],
+			},
+		]);
+	});
+
+	it("parses a ```pharmacy fenced block into a pharmacy block", () => {
+		const text = [
+			"```pharmacy",
+			'{"title":"Drug availability","items":[{"drug":"Aspirin 81mg","status":"good","pharmacy":"Hospital pharmacy"}]}',
+			"```",
+		].join("\n");
+		expect(parseChatMarkdown(text)).toEqual([
+			{
+				type: "pharmacy",
+				data: {
+					title: "Drug availability",
+					items: [
+						{
+							drug: "Aspirin 81mg",
+							status: "good",
+							pharmacy: "Hospital pharmacy",
+						},
+					],
+				},
+			},
+		]);
+	});
+
+	it("falls back to a paragraph when a ```pharmacy item has an invalid status", () => {
+		const text = [
+			"```pharmacy",
+			'{"title":"Bad status","items":[{"drug":"X","status":"unknown","pharmacy":"Y"}]}',
+			"```",
+		].join("\n");
+		expect(parseChatMarkdown(text)[0]?.type).toBe("paragraph");
+	});
 });

@@ -8,8 +8,8 @@ drawer; the LLM answers using the full session KB as context.
 ```
 ChatDrawer.sendMessage()
   └─ apps/web/src/components/chat-drawer.tsx:41   sendMessage()
-       └─ apps/web/src/services/index.ts:83       chatWithSession()
-            └─ apps/web/src/services/consultation.ts:105  chatSession()
+       └─ apps/web/src/services/index.ts:154      chatWithSession()
+            └─ apps/web/src/services/consultation.ts:138  chatSession()
                  └─ POST /v1/sessions/:id/chat
                       └─ apps/backend/src/routes/sessions.ts:254   route (operationId "chatQA")
                            └─ apps/backend/src/services/consultation-store.ts:389  answerChat()
@@ -21,20 +21,37 @@ ChatDrawer.sendMessage()
 Doctor types a question (or clicks a starter question) in the right-rail
 `ChatDrawer`.
 
-### Client-side seeded answer (bypasses the LLM call)
+### Client-side seeded answers (bypass the LLM call)
 
-`chatWithSession` (`apps/web/src/services/index.ts`) checks
-`isHeatstrokeTrendQuestion(question)` (`lib/heatstroke-trend.ts`) *before* the
-`MOCKUP_MODE` branch. If the question matches (Thai/English heatstroke
-keywords — "ลมแดด", "ฮีทสโตรก", "heat stroke", "heat exhaustion", etc.), it
-resolves with a canned `buildHeatstrokeTrendAnswer()` string after a fake
+`chatWithSession` (`apps/web/src/services/index.ts`) calls
+`getSeededDemoAnswer(question)`, a local helper that checks four
+detector/builder pairs in order, *before* the `MOCKUP_MODE` branch. If any
+detector matches, it resolves with that builder's canned string after a fake
 600ms delay and **never calls the backend** — this applies in both mock and
-real (`MOCKUP_MODE=false`) modes. It's a demo seed (frames the answer as "we
-searched a database and found a rising local trend"), not a real
-epidemiology data source. Case counts are kept single-digit (2→9 over 4
-weeks) and the delta is stated as a raw count change rather than a
-percentage, so the numbers read as a plausible single-clinic trend rather
-than an implausible spike.
+real (`MOCKUP_MODE=false`) modes. Each pair lives in its own `lib/*-demo.ts`
+file and follows the same shape: a keyword-regex detector plus a builder that
+returns markdown text ending in a fenced JSON block matched to a schema in
+`lib/chat-markdown.ts`.
+
+| Detector | File | Trigger keywords (Thai/English) | Fence | Card |
+|---|---|---|---|---|
+| `isHeatstrokeTrendQuestion` | `lib/heatstroke-trend.ts` | "ลมแดด", "ฮีทสโตรก", "heat stroke", "heat exhaustion" | ` ```trend ` | Local case-count bar chart |
+| `isGeoTrendQuestion` | `lib/geo-trend-demo.ts` | a trend word ("เทรนด์"/"แนวโน้ม"/"trend") **and** an area/cardiac word ("พื้นที่"/"เขต"/"กรุงเทพ"/"cardiac event") | ` ```geo-trend ` | Bar chart + nearby-district comparison |
+| `isHospitalDbQuestion` | `lib/hospital-db-demo.ts` | "ประวัติ...รพ.อื่น", "ฐานข้อมูลกลาง/โรงพยาบาล", "central (hospital) db", "cross-hospital" | ` ```hospital-db ` | Cross-hospital record list |
+| `isPharmacyQuestion` | `lib/pharmacy-demo.ts` | "ร้านยา", "เภสัชกรรม", "มีในคลัง", "คลังยา", "pharmacy", "stock ... ยา/drug" | ` ```pharmacy ` | Per-drug stock status list |
+
+None of these are real data sources — they're demo seeds that frame the
+answer as if a database/pharmacy/network search happened (e.g. "จากการค้นข้อมูล
+OPD ในเครือข่ายพื้นที่ พบว่า..."). The heatstroke and geo-trend demos keep case
+counts single-digit (2→9 over 4 weeks) and state deltas as raw counts rather
+than percentages, so the numbers read as a plausible single-clinic trend
+rather than an implausible spike. The hospital-db demo attaches a
+`matchConfidence` and `lastSyncedAt` to every record so it doesn't read as an
+unverified/complete result. Add a new seeded demo by creating another
+`lib/<name>-demo.ts` detector/builder pair, adding its schema + `ChatBlock`
+variant + fence handling in `chat-markdown.ts`, a render view in
+`chat-message-content.tsx`, and wiring the pair into
+`getSeededDemoAnswer` in `services/index.ts`.
 
 ## Input
 
@@ -152,11 +169,20 @@ None — `response.choices[0]?.message?.content?.trim() ?? "Unable to generate a
   A ` ```trend ` fenced JSON block (validated against `TrendCardSchema` in
   `chat-markdown.ts`) renders as a small bar-chart card (`TrendCardView` in
   `chat-message-content.tsx`) — title, optional location, a bar per data
-  point, and an optional delta line. This is **not** part of the LLM's
-  prompted markdown spec above; it only exists for the client-seeded
-  heatstroke-trend answer (see "Trigger" above). Invalid JSON in a
-  `` ```trend `` fence falls back to a plain paragraph rather than throwing,
-  since a real model answer could in theory contain that fence sequence.
+  point, and an optional delta line. Three sibling fence types follow the
+  same mechanism, each validated against its own schema in
+  `chat-markdown.ts` and rendered by its own view in
+  `chat-message-content.tsx`: ` ```geo-trend ` (`GeoTrendCardSchema` →
+  `GeoTrendCardView` — the trend bar chart plus a nearby-district comparison
+  strip), ` ```hospital-db ` (`HospitalDbCardSchema` → `HospitalDbCardView` —
+  a list of cross-hospital records with date/finding/match-confidence), and
+  ` ```pharmacy ` (`PharmacyCardSchema` → `PharmacyCardView` — a per-drug
+  stock-status list with a colored pill for good/low/out). None of these four
+  fence types are part of the LLM's prompted markdown spec above; they only
+  exist for the client-seeded demo answers (see "Client-side seeded answers"
+  above). Invalid JSON, or JSON that fails the matching schema, in any of
+  these fences falls back to a plain paragraph rather than throwing, since a
+  real model answer could in theory contain one of these fence sequences.
   **Never rendered via `dangerouslySetInnerHTML`, and no model-provided CSS
   is ever applied** — chat answers are untrusted model output, so only this
   fixed, hand-parsed subset is ever turned into markup; all class names/icons
@@ -196,7 +222,10 @@ None — `response.choices[0]?.message?.content?.trim() ?? "Unable to generate a
 - `apps/backend/src/schemas/index.ts` (`ChatInputSchema`)
 - `apps/web/src/components/chat-drawer.tsx`
 - `apps/web/src/components/chat-message-content.tsx`
-- `apps/web/src/lib/chat-markdown.ts` (`parseChatMarkdown`)
+- `apps/web/src/lib/chat-markdown.ts` (`parseChatMarkdown`, `parseCardFenceBlock`)
 - `apps/web/src/services/consultation.ts` (`chatSession`)
-- `apps/web/src/services/index.ts` (`chatWithSession`)
+- `apps/web/src/services/index.ts` (`chatWithSession`, `getSeededDemoAnswer`)
 - `apps/web/src/lib/heatstroke-trend.ts`
+- `apps/web/src/lib/geo-trend-demo.ts`
+- `apps/web/src/lib/hospital-db-demo.ts`
+- `apps/web/src/lib/pharmacy-demo.ts`
