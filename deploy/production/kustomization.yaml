@@ -18,4 +18,7 @@ patches:
           spec:
             imagePullSecrets:
               - name: harbor-pull
-images: []
+images:
+  - name: mali-opd
+    newName: piang-cachyos.tailead846.ts.net:30443/mali-opd/mali-opd
+    digest: sha256:961ffd1060b5c214e4543f7900f2d778377c845b0bdfab7990f36fde876b10a3
