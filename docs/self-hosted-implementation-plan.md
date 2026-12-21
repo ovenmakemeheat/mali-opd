@@ -63,12 +63,19 @@ Run lint, types, tests, builds, and scans in local CI. Publish images and SBOMs 
 - A synthetic consultation was analyzed using the configured OpenRouter model, and a clearly labeled note survived app and PostgreSQL restarts and reopened through the HTTPS browser session. The OpenRouter audio endpoint returned HTTP 200 for a valid WAV request; the silence probe returned an empty transcript.
 - An initial image trial failed because the bundled API used Bun's `import.meta.dir` under Node. `kubectl rollout undo` restored the previous healthy ReplicaSet. The path was changed to `import.meta.dirname`, the API was kept on Bun, and the runtime smoke check was added to local CI before retrying the rollout.
 
+### Phase 2 release pipeline and deployment
+
+- Forgejo 17.0.4, Harbor chart 1.20.0, and Argo CD v3.6.7 are installed on CachyOS. The private Forgejo repository has a repository-scoped host runner; CI runs only for trusted `main` pushes and manual `main` dispatches. The production Argo CD Application uses automated sync, pruning, and self-healing.
+- Remote CI run 9 on commit `9bbbfc1` passed the quality checks, source and image scans, and release image build. It published `piang-cachyos.tailead846.ts.net:30443/mali-opd/mali-opd` at `sha256:961ffd1060b5c214e4543f7900f2d778377c845b0bdfab7990f36fde876b10a3` and attached the source and image SPDX SBOMs.
+- Promotion run 10 pinned that digest in `deploy/production/kustomization.yaml` at GitOps commit `7e0a592`. Argo CD reports `Synced` and `Healthy`; the app Deployment is 1/1 available, its API and web containers are ready, and its Prisma migration init container exited 0. PostgreSQL is ready. The trusted HTTPS `/` and `/v1/health` endpoints returned HTTP 200 after the release.
+- The first Harbor promotion exposed owner-only file modes from the runner checkout in the Prisma config and schema. The final Dockerfile copies runtime package and Prisma files with `--chown=node:node`; the files were verified readable as UID 1000 before the corrected digest was promoted.
+- A Git revert of the first promotion restored the previous healthy local image. Argo CD returned to `Healthy` in about 20 seconds. A manual replica drift from 1 to 2 was corrected back to 1 by Argo CD within 5 seconds.
+- The saved synthetic sessions remain in PostgreSQL after the rollout. The Phase 1 synthetic consultation and note reopen were verified before this release; an authenticated browser replay after the Phase 2 rollout is still pending because the browser access host was unavailable during this run.
+
 ### Remaining release acceptance
 
-- The `.forgejo/workflows/ci.yaml` definition exists, but no Forgejo server or runner is configured on this host, so a remote CI run has not happened. The repository's current Git remote is GitHub.
-- Harbor and Argo CD are not installed. No image has been published to Harbor, and the running Deployment still uses a local tag rather than a Harbor digest.
-- GitOps promotion, drift detection, rollback by Git revert, and rollback-time measurement remain untested. The successful Phase 2 rollout used `kubectl apply`; the failed trial used `kubectl rollout undo`.
-- The physical second tailnet device and microphone check remains unconfirmed; the synthetic OpenRouter consultation and save/restart/reopen check passed in the authenticated remote browser preview.
+- Reopen a saved session and complete the synthetic consultation from the authenticated browser after the Phase 2 rollout. The prior Phase 1 consultation check passed; this new image was validated by CI, Prisma startup, Argo health, and trusted HTTPS health checks.
+- Confirm the microphone flow from a physical second tailnet device. This remains unconfirmed.
 
 ## 3. Evaluate the AI workflow
 
