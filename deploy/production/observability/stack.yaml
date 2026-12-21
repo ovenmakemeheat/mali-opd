@@ -1,3 +1,4 @@
+# Update pod-template checksums when config.yaml or grafana-dashboard.yaml changes.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -11,6 +12,9 @@ spec:
     metadata:
       labels:
         app: otel-collector
+      annotations:
+        checksum/observability-config: "2b022e5efb2004d16aaa4b6b44cad2f5ad653a50a6593e4e1e6e96f1be579720"
+        checksum/grafana-dashboard: "7e0a5b1262a3b4bc2b5b62b45380f50b4604c81dcf244e511f7174f0c85a8d4e"
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -110,6 +114,9 @@ spec:
     metadata:
       labels:
         app: tempo
+      annotations:
+        checksum/observability-config: "2b022e5efb2004d16aaa4b6b44cad2f5ad653a50a6593e4e1e6e96f1be579720"
+        checksum/grafana-dashboard: "7e0a5b1262a3b4bc2b5b62b45380f50b4604c81dcf244e511f7174f0c85a8d4e"
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -201,6 +208,9 @@ spec:
     metadata:
       labels:
         app: prometheus
+      annotations:
+        checksum/observability-config: "2b022e5efb2004d16aaa4b6b44cad2f5ad653a50a6593e4e1e6e96f1be579720"
+        checksum/grafana-dashboard: "7e0a5b1262a3b4bc2b5b62b45380f50b4604c81dcf244e511f7174f0c85a8d4e"
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -314,6 +324,9 @@ spec:
     metadata:
       labels:
         app: grafana
+      annotations:
+        checksum/observability-config: "2b022e5efb2004d16aaa4b6b44cad2f5ad653a50a6593e4e1e6e96f1be579720"
+        checksum/grafana-dashboard: "7e0a5b1262a3b4bc2b5b62b45380f50b4604c81dcf244e511f7174f0c85a8d4e"
     spec:
       automountServiceAccountToken: false
       securityContext:
