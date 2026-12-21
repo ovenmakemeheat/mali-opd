@@ -292,7 +292,6 @@ spec:
             items:
               - key: metrics-token
                 path: metrics-token
-                optional: true
         - name: data
           emptyDir:
             sizeLimit: 3Gi
