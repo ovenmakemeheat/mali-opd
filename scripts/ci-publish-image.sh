@@ -66,6 +66,7 @@ attach_sbom() {
 
 	docker run --rm \
 		--user "$(id -u):$(id -g)" \
+		--workdir /out \
 		--volume "${sbom_path}:/out/${sbom_name}:ro" \
 		--volume "${docker_config}/config.json:/tmp/registry-config.json:ro" \
 		ghcr.io/oras-project/oras:v1.5.0 \
@@ -73,7 +74,7 @@ attach_sbom() {
 		--registry-config /tmp/registry-config.json \
 		--artifact-type application/spdx+json \
 		"${image_repository}@${digest}" \
-	"/out/${sbom_name}:application/spdx+json"
+	"${sbom_name}:application/spdx+json"
 }
 
 attach_sbom "${source_sbom_path}" mali-opd-source.spdx.json
