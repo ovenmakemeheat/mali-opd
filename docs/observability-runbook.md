@@ -33,8 +33,23 @@ sudo -n kubectl port-forward -n mali-opd svc/prometheus 9090:9090
 The `MaliOpdUnreachable`, `MaliOpdHttp5xxRate`, and `MaliOpdInferenceFallback`
 rules are visible at `http://127.0.0.1:9090/alerts`. Prometheus scrapes the
 bearer-protected `/v1/metrics` endpoint and the collector's metrics exporter.
-External alert notifications require an operator-provided webhook or SMTP
-destination; until then, alert state is available in Prometheus and Grafana.
+Alert delivery is Prometheus/Grafana-only by choice. There is no external
+webhook or SMTP receiver configured.
+
+## Verified synthetic timeout
+
+On 2026-12-22, the deterministic timeout probe ran in an isolated temporary pod
+whose egress was limited to DNS and the collector. It returned HTTP 200 after
+three simulated timeout attempts with fallback enabled; OpenRouter was not
+called. Tempo stored an `llm.transcription.extract` span with
+`app.outcome=fallback`, `app.retry_count=2`, and the configured model, without
+transcript content. The first HTTP span reported 299 ms. The temporary pod and
+its NetworkPolicy were deleted after verification.
+
+The production Prometheus fallback alert has a one-minute pending period. The
+isolated probe was not included in the production scrape target, so this check
+verified the fallback trace and loaded alert rule but did not fire the
+production alert.
 
 ## Data and privacy limits
 

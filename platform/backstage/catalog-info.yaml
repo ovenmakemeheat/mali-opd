@@ -169,10 +169,15 @@ kind: Component
 metadata:
   name: observability-stack
   title: Observability stack
-  description: Optional Prometheus, Grafana, Tempo, and OpenTelemetry manifests exist; deployment and alert delivery are still pending.
+  description: Deployed OpenTelemetry Collector, Prometheus, Tempo, and Grafana. Alert state is available in Prometheus and Grafana; external alert delivery is not configured.
+  links:
+    - url: https://piang-cachyos.tailead846.ts.net:30444/ovenmakemeheat/mali-opd/src/branch/main/docs/observability-runbook.md
+      title: Observability runbook
+      icon: docs
+      type: documentation
 spec:
   type: service
-  lifecycle: experimental
+  lifecycle: production
   owner: group:default/platform-team
   system: self-hosted-platform
   dependsOn: [resource:default/cachyos-k3s]

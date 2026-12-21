@@ -6,16 +6,20 @@ const content = `
 ## Mali OPD platform
 
 This portal catalogs the clinical application, CachyOS K3s host, PostgreSQL,
-OpenRouter inference, Forgejo, Harbor, and Argo CD. The catalog also marks the
-observability, analytics, and off-host recovery work that is prepared but not
-yet deployed.
+OpenRouter inference, Forgejo, Harbor, Argo CD, and the deployed observability
+stack. Analytics and off-host recovery are still prepared but not deployed.
 
 ### Live services
 
 - [Open the clinical application](https://piang-cachyos.tailead846.ts.net/)
 - [Open Forgejo](https://piang-cachyos.tailead846.ts.net:30444/)
 - [Open Harbor](https://piang-cachyos.tailead846.ts.net:30443/)
+- [Observability runbook](https://piang-cachyos.tailead846.ts.net:30444/ovenmakemeheat/mali-opd/src/branch/main/docs/observability-runbook.md)
 - Browse the [software catalog](https://piang-cachyos.tailead846.ts.net/backstage/catalog)
+
+Grafana, Prometheus, and Tempo stay cluster-private. The runbook explains how
+to use local port-forwarding to reach them; alert state is currently available
+in Prometheus and Grafana only.
 
 The portal is served over Tailscale HTTPS. Backstage guest sign-in is enabled
 for this tailnet-only endpoint.
