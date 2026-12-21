@@ -20,6 +20,7 @@ docker run --rm \
 	fs \
 	--skip-dirs /workspace/node_modules \
 	--skip-dirs /workspace/apps/web/.next \
+	--skip-dirs /workspace/platform/backstage/node_modules \
 	--skip-dirs /workspace/.ci-artifacts \
 	--scanners vuln,secret \
 	--severity HIGH,CRITICAL \
@@ -50,6 +51,7 @@ docker run --rm \
 	fs \
 	--skip-dirs /workspace/node_modules \
 	--skip-dirs /workspace/apps/web/.next \
+	--skip-dirs /workspace/platform/backstage/node_modules \
 	--skip-dirs /workspace/.ci-artifacts \
 	--format spdx-json \
 	--output /out/mali-opd-source.spdx.json \

@@ -1,6 +1,8 @@
 "use client";
 
 import { Maximize, Minimize } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { MOCKUP_MODE } from "@/lib/config";
 import { ModeToggle } from "./mode-toggle";
@@ -39,6 +41,7 @@ function FullscreenToggle() {
 
 export default function Header() {
 	const [isFullscreen, setIsFullscreen] = useState(false);
+	const pathname = usePathname();
 
 	useEffect(() => {
 		const handler = () => setIsFullscreen(!!document.fullscreenElement);
@@ -52,6 +55,17 @@ export default function Header() {
 
 	return (
 		<header className="flex h-10 items-center justify-between gap-4 border-border border-b bg-background px-5">
+			<nav aria-label="Main navigation" className="flex items-center gap-1">
+				<Link
+					aria-current={
+						pathname.startsWith("/consultation") ? "page" : undefined
+					}
+					className={`rounded-sm px-2 py-1 text-xs transition-colors ${pathname.startsWith("/consultation") ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+					href="/consultation"
+				>
+					Consultation
+				</Link>
+			</nav>
 			<div className="flex items-center gap-2">
 				<span
 					className="font-extrabold text-lg text-primary tracking-tight"

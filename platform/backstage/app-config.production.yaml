@@ -1,0 +1,35 @@
+app:
+  title: Mali OPD Developer Portal
+  baseUrl: ${BACKSTAGE_PUBLIC_URL}
+
+backend:
+  baseUrl: ${BACKSTAGE_PUBLIC_URL}
+  listen: '0.0.0.0:7007'
+  cors:
+    origin: ${BACKSTAGE_PUBLIC_ORIGIN}
+    methods: [GET, HEAD, PATCH, POST, PUT, DELETE]
+    credentials: true
+  auth:
+    keys:
+      - secret: ${BACKSTAGE_BACKEND_SECRET}
+  database:
+    client: pg
+    connection:
+      host: ${POSTGRES_HOST}
+      port: ${POSTGRES_PORT}
+      user: ${POSTGRES_USER}
+      password: ${POSTGRES_PASSWORD}
+      database: mali
+
+auth:
+  providers:
+    guest:
+      dangerouslyAllowOutsideDevelopment: true
+
+catalog:
+  locations:
+    - type: file
+      target: ./catalog-info.yaml
+
+permission:
+  enabled: true

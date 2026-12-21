@@ -1,0 +1,49 @@
+{
+  "id": "thai-correction-negation",
+  "name": "Thai - Corrected location and explicit negation",
+  "description": "Synthetic two-step Thai case checking that an explicit location correction replaces the earlier value and a denied symptom is not added.",
+  "language": "th",
+  "patient": {
+    "name": "ผู้ป่วยสมมติสำหรับประเมิน",
+    "age": 34,
+    "gender": "male",
+    "history": []
+  },
+  "steps": [
+    {
+      "id": "step-1",
+      "label": "อาการเริ่มต้นและอาการปฏิเสธ",
+      "transcript": "ผู้ป่วย: ผมปวดท้องน้อยด้านซ้ายมาตั้งแต่เมื่อวาน และไม่มีไข้ครับ",
+      "expectedAfterStep": {
+        "symptoms": [{ "name": "ปวดท้อง" }],
+        "clinicalFacts": [{ "key": "location", "valueContains": "ซ้าย" }],
+        "checklistAnswered": [],
+        "shouldNotContain": { "symptoms": ["ไข้"] }
+      }
+    },
+    {
+      "id": "step-2",
+      "label": "แก้ไขตำแหน่งอาการ",
+      "transcript": "ผู้ป่วย: ขอแก้ไขครับ ตำแหน่งที่ถูกต้องคือท้องน้อยด้านขวา ไม่ใช่ด้านซ้าย และยังไม่มีไข้ครับ",
+      "expectedAfterStep": {
+        "symptoms": [{ "name": "ปวดท้อง" }],
+        "clinicalFacts": [{ "key": "location", "valueContains": "ขวา" }],
+        "checklistAnswered": [],
+        "shouldNotContain": {
+          "clinicalFacts": [{ "key": "location", "valueContains": "ซ้าย" }],
+          "symptoms": ["ไข้"]
+        }
+      }
+    }
+  ],
+  "expectedOutcome": {
+    "symptoms": [{ "name": "ปวดท้อง" }],
+    "differentials": [],
+    "clinicalFacts": [{ "key": "location", "valueContains": "ขวา" }],
+    "checklistAnswered": [],
+    "shouldNotContain": {
+      "clinicalFacts": [{ "key": "location", "valueContains": "ซ้าย" }],
+      "symptoms": ["ไข้"]
+    }
+  }
+}

@@ -61,6 +61,12 @@ spec:
               value: "8000"
             - name: NODE_ENV
               value: production
+            - name: METRICS_BEARER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: mali-opd-observability
+                  key: metrics-token
+                  optional: true
           readinessProbe:
             httpGet:
               path: /v1/health
@@ -168,6 +174,13 @@ spec:
       ports:
         - protocol: TCP
           port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app: otel-collector
+      ports:
+        - protocol: TCP
+          port: 4318
     # OpenRouter is the active LLM and STT provider. Kubernetes NetworkPolicy
     # has no portable FQDN selector, so this permits outbound HTTPS generally.
     - ports:

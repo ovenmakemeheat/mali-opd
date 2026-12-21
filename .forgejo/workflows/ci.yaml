@@ -25,12 +25,14 @@ jobs:
         env:
           APP_ORIGIN: https://piang-cachyos.tailead846.ts.net
           CI_IMAGE_TAG: mali-opd:ci
+          CI_BACKSTAGE_IMAGE_TAG: backstage:ci
           CI_COMMIT_SHA: ${{ github.sha }}
       - name: Publish image and attach source and image SBOMs
         run: bash scripts/ci-publish-image.sh
         env:
           CI_COMMIT_SHA: ${{ github.sha }}
           CI_IMAGE_TAG: mali-opd:ci
+          CI_BACKSTAGE_IMAGE_TAG: backstage:ci
           HARBOR_REGISTRY: ${{ vars.HARBOR_REGISTRY }}
           HARBOR_PROJECT: mali-opd
           HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}

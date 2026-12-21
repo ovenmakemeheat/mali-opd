@@ -9,6 +9,26 @@ The platform endpoints use the CachyOS host's Tailscale HTTPS certificate. The f
 | Harbor | `https://piang-cachyos.tailead846.ts.net:30443` | 8 GiB registry PVC, 1 GiB each for jobs, database, and Redis |
 | Argo CD | ClusterIP in `argocd`; use a local port-forward | No PVC in the single-node install |
 
+The Backstage software catalog is served at
+`https://piang-cachyos.tailead846.ts.net/backstage` over the existing Tailscale
+HTTPS ingress. It catalogs the clinical app, PostgreSQL, OpenRouter, CachyOS
+K3s, Forgejo, Harbor, Argo CD, Backstage itself, and the prepared observability,
+analytics, and recovery work. The app, Forgejo, and Harbor are linked directly.
+Guest sign-in is enabled for this tailnet-only endpoint; do not expose the route
+outside the tailnet.
+
+Backstage uses the existing PostgreSQL service and the separate
+`mali-opd/backstage-auth` Secret. Create that Secret before promoting the
+Backstage image, keeping its value out of Git:
+
+```sh
+umask 077
+openssl rand -hex 32 > /tmp/backstage-auth-secret
+kubectl create secret generic backstage-auth -n mali-opd \
+  --from-file=BACKSTAGE_BACKEND_SECRET=/tmp/backstage-auth-secret
+rm /tmp/backstage-auth-secret
+```
+
 The registry chart is pinned to Harbor chart 1.20.0 (Harbor 2.16.0), and Forgejo is pinned to 17.0.4. Argo CD is installed from the upstream v3.6.7 manifest. Keep these pins explicit and update them through a reviewed change.
 
 ## First installation
@@ -30,8 +50,8 @@ Protect `main` in Forgejo so routine changes use reviewed pull requests. The hos
 ## Release flow
 
 1. Push a change to Forgejo `main`. The runner executes lint, types, tests, builds, source scans, and the image scan.
-2. On success, CI publishes `mali-opd:sha-<12 commit characters>` to Harbor and attaches both source and image SPDX SBOMs to the pushed image digest as OCI artifacts. The complete digest is recorded in the workflow output and `.ci-artifacts/mali-opd-image-ref.txt`.
-3. Run **promote production image** manually on `main` with that `sha256:...` digest. The workflow pushes a GitOps commit. Argo CD applies the image digest and reports sync/health status.
+2. On success, CI publishes `mali-opd:sha-<12 commit characters>` and `backstage:sha-<12 commit characters>` to Harbor, attaching source and per-image SPDX SBOMs to both image digests as OCI artifacts. Complete digests are written to `.ci-artifacts/mali-opd-image-ref.txt` and `.ci-artifacts/backstage-image-ref.txt`.
+3. Run **promote production image** manually on `main` with both `sha256:...` digests. The workflow pushes a GitOps commit and enables the Backstage replica. Argo CD applies the pinned images and reports sync/health status.
 4. Confirm the app's `/` and `/v1/health` endpoints and complete the synthetic consultation flow before treating the release as accepted.
 
 ## Rollback and operating limits

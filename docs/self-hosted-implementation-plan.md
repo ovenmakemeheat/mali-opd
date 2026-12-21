@@ -9,6 +9,7 @@ The first deliverable is a reachable Mali OPD deployment that can complete a syn
 | App | Next.js, Hono, Bun, Prisma, self-hosted PostgreSQL and Better Auth |
 | Hosting | Linux VMs, Terraform where the hypervisor supports provisioning, K3s, Helm, ingress, private DNS and trusted TLS. Docker Compose for local development |
 | Releases | Self-hosted Git and CI, Harbor, Argo CD, Trivy and image SBOMs |
+| Portal | Backstage software catalog for the live application and self-hosted platform |
 | AI | OpenRouter-hosted LLM and transcription by default, browser Web Speech API as an option, existing TypeScript evaluation runner, MLflow and k6 |
 | Observability | OpenTelemetry, Prometheus, Tempo and Grafana |
 | Analytics | PostgreSQL outbox, Kafka and schema registry, Airflow, S3-compatible object storage, Iceberg with REST catalog, Trino and dbt. Hive Metastore is optional |
@@ -70,28 +71,54 @@ Run lint, types, tests, builds, and scans in local CI. Publish images and SBOMs 
 - Promotion run 10 pinned that digest in `deploy/production/kustomization.yaml` at GitOps commit `7e0a592`. Argo CD reports `Synced` and `Healthy`; the app Deployment is 1/1 available, its API and web containers are ready, and its Prisma migration init container exited 0. PostgreSQL is ready. The trusted HTTPS `/` and `/v1/health` endpoints returned HTTP 200 after the release.
 - The first Harbor promotion exposed owner-only file modes from the runner checkout in the Prisma config and schema. The final Dockerfile copies runtime package and Prisma files with `--chown=node:node`; the files were verified readable as UID 1000 before the corrected digest was promoted.
 - A Git revert of the first promotion restored the previous healthy local image. Argo CD returned to `Healthy` in about 20 seconds. A manual replica drift from 1 to 2 was corrected back to 1 by Argo CD within 5 seconds.
-- The saved synthetic sessions remain in PostgreSQL after the rollout. The Phase 1 synthetic consultation and note reopen were verified before this release; an authenticated browser replay after the Phase 2 rollout is still pending because the browser access host was unavailable during this run.
+- The saved synthetic sessions remain in PostgreSQL after the rollout. The authenticated session `Synthetic OpenRouter cough test` was reopened from the trusted HTTPS app after the Phase 2 rollout; the remote session request returned HTTP 200.
+- Backstage replaces the temporary custom infrastructure page. It catalogs the live Mali OPD app, PostgreSQL, OpenRouter, CachyOS K3s, Forgejo, Harbor, and Argo CD, and identifies observability, analytics, and off-host recovery as prepared but not yet deployed. It is served at `https://piang-cachyos.tailead846.ts.net/backstage` over the existing Tailscale HTTPS ingress. The Backstage image is built and published beside the Mali OPD image, receives its own SPDX SBOM, and is promoted with the paired image digest. Guest sign-in is enabled only for this tailnet endpoint.
 
 ### Remaining release acceptance
 
-- Reopen a saved session and complete the synthetic consultation from the authenticated browser after the Phase 2 rollout. The prior Phase 1 consultation check passed; this new image was validated by CI, Prisma startup, Argo health, and trusted HTTPS health checks.
 - Confirm the microphone flow from a physical second tailnet device. This remains unconfirmed.
 
 ## 3. Evaluate the AI workflow
 
 Extend the existing multi-turn runner with versioned synthetic Thai and English cases. Start with a patient correcting an earlier fact and an extraction timeout. Assert state transitions, negation, retry limits, fallback, and grounding against annotated evidence. Check tool calls for paths that actually use tools. Keep deterministic critical checks in CI and use a calibrated local judge for qualitative review. Track model, prompt, dataset, commit, and results in MLflow. Run fixed-load k6 comparisons for quality, throughput, latency, and memory.
 
+### Phase 3 implementation progress
+
+- The dataset is versioned as `synthetic-v1`; result metadata includes prompt version, model, source revision, latency, and per-step retry/fallback state. English and Thai fixtures cover a later explicit location correction and a denied fever symptom.
+- Explicit correction phrases in English and Thai replace an older fact value even when the newer extraction has lower confidence. Repeated non-correction facts still keep the highest-confidence value.
+- Extraction has a 30-second request timeout, two application retries, no hidden SDK retries, and a deterministic empty-state fallback. The development-only `/v1/eval/timeout-probe` injects three timeout failures without contacting OpenRouter.
+- The existing backend runtime smoke in CI checks both correction fixtures and proves exactly three attempts followed by fallback. `scripts/eval-mlflow.ts` logs only synthetic case metadata, aggregate scores, attempts, fallback count, and latency; it never sends transcript or raw model response fields to MLflow. `scripts/k6/eval-fixed-load.js` provides a fixed-VU latency/failure run.
+- Remaining evaluation work: run the fixed-load comparison against the target deployment, calibrate the qualitative judge, add tool-call checks where a tool-backed path exists, and collect memory/throughput evidence. These runs are operator-triggered and must use synthetic fixtures.
+
 ## 4. Observe and diagnose
 
 Trace a consultation and eval replay with OpenTelemetry. Record stage, outcome, release, model, retries, and latency. Keep transcripts, note bodies, patient identifiers, and raw model responses out of exported telemetry. Link Prometheus alerts in Grafana to Tempo traces. Inject an inference timeout and record detection and recovery time. Evaluate a local incident assistant on timeout, bad release, and stale data scenarios using synthetic telemetry and runbooks.
+
+### Phase 4 implementation progress
+
+- The backend now emits route-class HTTP and extraction-stage OTLP traces plus bearer-protected Prometheus request/LLM metrics. Exported attributes contain only method/route class, model, stage, status, outcome, retry count, and duration. Request logs no longer include URL paths or session IDs.
+- `deploy/optional/observability` contains constrained OpenTelemetry Collector, Prometheus, Tempo, and Grafana manifests with app-unreachable, HTTP 5xx, and inference-fallback Prometheus alerts. Grafana/Tempo stay cluster-private; trace storage is ephemeral for this lab overlay. A separate Secret supplies the metrics bearer token and Grafana password.
+- The deterministic timeout probe exercises the failure path without sending an inference request. Remaining work: provision the Secret, enable the OTLP endpoint through GitOps, deploy the overlay, configure alert delivery, and record detection/recovery timing. No trace or alert has been collected from the live deployment yet.
 
 ## 5. Build and replay analytics
 
 Publish allowlisted events through a PostgreSQL outbox into Kafka with schema compatibility checks. Schedule bounded batches in Airflow, deduplicate by event ID, and record progress after a durable Iceberg write. Serve analytics in Trino and test freshness and rollups with dbt. Replay a batch and verify it produces the same totals. Measure backfill time against a fixed event volume.
 
+### Phase 5 implementation progress
+
+- With `ANALYTICS_OUTBOX_ENABLED=true`, saving notes atomically writes an outbox event with note counts only. It is explicitly `false` in the CachyOS ConfigMap until a private broker and publisher schedule are configured. The event excludes note text, transcript, patient/session/user identifiers, and clinical facts.
+- The outbox publisher locks a bounded batch, posts records to Kafka REST Proxy using the stable event ID as the key, checks the broker acknowledgement, and marks delivery only after acknowledgement. Failed events retain a bounded error code and stop after 20 attempts.
+- `analytics/schemas/outbox-event-v1.json` defines the JSON Schema contract; `scripts/register-analytics-schema.sh` checks backward compatibility before registration. Consumers must deduplicate by event ID because a crash after broker acknowledgement can replay.
+- Remaining work: deploy Kafka and Schema Registry, wire the publisher CronJob, then add Airflow, durable S3-compatible storage, Iceberg catalog/table writes, Trino and dbt. The single CachyOS node has no reserved analytics storage or off-host object store, so this data plane stays disabled.
+
 ## 6. Restore and prove recovery
 
 Back up PostgreSQL, Git configuration, registry data, and the Iceberg catalog and storage off-host. Restore to a fresh environment and complete the same consultation from the second device. Record recovery time and the recovered data point. Publish synthetic demo evidence for release rollback, evaluation results, pipeline replay, and incident detection.
+
+### Phase 6 implementation progress
+
+- `scripts/backup-postgres.sh` makes a custom-format dump, validates it, encrypts with an operator-held `age` public key before upload, and sends the ciphertext plus checksum to private S3-compatible storage. `docs/recovery-runbook.md` covers platform backup scope and a fresh-environment restore rehearsal.
+- Recovery is blocked from being run until the off-host bucket, `age` recipient/private identity, recovery host, and actual Forgejo/Harbor volume mappings are supplied/configured. No backups have been uploaded and no restore has been claimed.
 
 ## 7. Optional local LLM experiment (last)
 

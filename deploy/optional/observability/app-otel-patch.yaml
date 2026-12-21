@@ -1,0 +1,15 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mali-opd
+spec:
+  template:
+    metadata:
+      annotations:
+        mali-opd.ai/observability-enabled: "true"
+    spec:
+      containers:
+        - name: api
+          env:
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-collector.mali-opd.svc.cluster.local:4318

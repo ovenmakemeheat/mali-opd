@@ -47,3 +47,8 @@ export type Patient = Prisma.PatientModel
  * 
  */
 export type ConsultationSession = Prisma.ConsultationSessionModel
+/**
+ * Model AnalyticsOutboxEvent
+ * 
+ */
+export type AnalyticsOutboxEvent = Prisma.AnalyticsOutboxEventModel

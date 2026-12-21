@@ -15,6 +15,7 @@ export const env = createEnv({
 		NODE_ENV: z
 			.enum(["development", "production", "test"])
 			.default("development"),
+		METRICS_BEARER_TOKEN: z.string().min(24).optional(),
 	},
 	clientPrefix: "PUBLIC_",
 	client: {

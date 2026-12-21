@@ -106,6 +106,23 @@ evalRouter.post("/run-step", async (c) => {
 	}
 });
 
+// Deterministic no-network check for the configured two retries and fallback.
+evalRouter.post("/timeout-probe", async (c) => {
+	const result = await runSingleStep({
+		transcript: "Synthetic evaluation timeout probe.",
+		language: "en",
+		simulateTimeoutAttempts: 3,
+	});
+	const passed =
+		result.stepResult.attemptCount === 3 && result.stepResult.fallbackUsed;
+	return c.json({
+		passed,
+		expectedAttempts: 3,
+		actualAttempts: result.stepResult.attemptCount,
+		fallbackUsed: result.stepResult.fallbackUsed,
+	});
+});
+
 // ─── Run LLM judge ──────────────────────────────────────────────────
 evalRouter.post("/judge/:resultId", async (c) => {
 	const resultId = c.req.param("resultId");

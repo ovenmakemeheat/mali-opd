@@ -9,6 +9,7 @@ import type { Context, Next } from "hono";
 export type AuthVariables = {
 	userId: string;
 	session: NonNullable<Awaited<ReturnType<typeof auth.api.getSession>>>;
+	traceContext: { parentSpanId?: string; traceId: string };
 };
 
 /**

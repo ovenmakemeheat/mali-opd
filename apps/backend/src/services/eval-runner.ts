@@ -5,6 +5,7 @@ import type {
 	EvalStepResult,
 	EvalTestCase,
 } from "../eval/types";
+import { EVAL_DATASET_VERSION, EVAL_PROMPT_VERSION } from "../eval/types";
 import type { AIResponse, PatientInfo } from "../schemas";
 import { computeScores } from "./eval-scoring";
 import {
@@ -39,6 +40,8 @@ export async function runSingleStep(input: {
 	transcript: string;
 	patient?: PatientInfo;
 	language?: "th" | "en";
+	simulateTimeoutAttempts?: number;
+	traceContext?: { parentSpanId?: string; traceId: string };
 }): Promise<{
 	sessionId: string;
 	stepResult: EvalStepResult;
@@ -54,6 +57,8 @@ export async function runSingleStep(input: {
 	let rawResponse = "";
 	let parsedResponse: AIResponse | null = null;
 	let parseSuccess = false;
+	let attemptCount = 0;
+	let fallbackUsed = false;
 
 	try {
 		const result = await processTranscriptionWithLLM(
@@ -61,7 +66,15 @@ export async function runSingleStep(input: {
 			input.transcript,
 			evidenceId,
 			lang,
-			input.patient
+			input.patient,
+			{
+				traceContext: input.traceContext,
+				syntheticTimeoutAttempts: input.simulateTimeoutAttempts,
+				onAttempt: (event) => {
+					attemptCount = event.attempt;
+					fallbackUsed ||= event.result === "fallback";
+				},
+			}
 		);
 		parsedResponse = { evidences: [], ...result };
 		parseSuccess = true;
@@ -89,11 +102,13 @@ export async function runSingleStep(input: {
 	const durationMs = Math.round(performance.now() - start);
 
 	const stepResult: EvalStepResult = {
+		attemptCount,
 		stepId: `step_${Date.now()}`,
 		inputText: input.transcript,
 		rawLlmResponse: rawResponse,
 		parsedResponse,
 		parseSuccess,
+		fallbackUsed,
 		durationMs,
 		kbSnapshotAfter: {
 			symptomCount: kb.symptoms.length,
@@ -186,6 +201,9 @@ export async function runTestCase(testCase: EvalTestCase): Promise<EvalResult> {
 		id: generateEvalId(),
 		testCaseId: testCase.id,
 		testCaseName: testCase.name,
+		datasetVersion: EVAL_DATASET_VERSION,
+		promptVersion: EVAL_PROMPT_VERSION,
+		sourceRevision: process.env.APP_RELEASE_REF ?? "unknown",
 		runAt: new Date().toISOString(),
 		model: env.PUBLIC_OPENROUTER_MODEL,
 		durationMs: totalDuration,

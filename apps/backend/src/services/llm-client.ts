@@ -3,6 +3,8 @@ import { OpenAI } from "openai";
 
 export const client = new OpenAI({
 	baseURL: env.LLM_BASE_URL,
+	maxRetries: 0,
+	timeout: 30_000,
 	apiKey:
 		env.LLM_API_KEY ??
 		(new URL(env.LLM_BASE_URL).origin === "https://openrouter.ai"

@@ -246,10 +246,14 @@ Results are merged into the session state incrementally (not replaced).`,
 		const { sessionId } = c.req.valid("param");
 		const body = c.req.valid("json");
 		try {
-			const response = await processTranscription(c.get("userId"), {
-				...body,
-				sessionId,
-			});
+			const response = await processTranscription(
+				c.get("userId"),
+				{
+					...body,
+					sessionId,
+				},
+				c.get("traceContext")
+			);
 			if (!response) {
 				return c.json({ error: "Session not found" }, 404);
 			}

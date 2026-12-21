@@ -47,4 +47,5 @@ COPY --from=web-build --chown=node:node /app/apps/web/public /app/apps/web/publi
 USER node
 
 ENV NODE_ENV=production
+ENV APP_RELEASE_REF=${VCS_REF}
 EXPOSE 3000 8000
