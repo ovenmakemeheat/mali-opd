@@ -30,7 +30,7 @@ Protect `main` in Forgejo so routine changes use reviewed pull requests. The hos
 ## Release flow
 
 1. Push a change to Forgejo `main`. The runner executes lint, types, tests, builds, source scans, and the image scan.
-2. On success, CI publishes `mali-opd:sha-<12 commit characters>` to Harbor and attaches the SPDX image SBOM to the pushed image digest as an OCI artifact. The complete digest is recorded in the workflow output and `.ci-artifacts/mali-opd-image-ref.txt`.
+2. On success, CI publishes `mali-opd:sha-<12 commit characters>` to Harbor and attaches both source and image SPDX SBOMs to the pushed image digest as OCI artifacts. The complete digest is recorded in the workflow output and `.ci-artifacts/mali-opd-image-ref.txt`.
 3. Run **promote production image** manually on `main` with that `sha256:...` digest. The workflow pushes a GitOps commit. Argo CD applies the image digest and reports sync/health status.
 4. Confirm the app's `/` and `/v1/health` endpoints and complete the synthetic consultation flow before treating the release as accepted.
 

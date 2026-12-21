@@ -11,6 +11,7 @@ password=${HARBOR_PASSWORD:?HARBOR_PASSWORD must be set}
 commit_sha=${CI_COMMIT_SHA:-${GITHUB_SHA:-}}
 local_image=${CI_IMAGE_TAG:-mali-opd:ci}
 sbom_path=${CI_IMAGE_SBOM:-"${repo_root}/.ci-artifacts/mali-opd-image.spdx.json"}
+source_sbom_path=${CI_SOURCE_SBOM:-"${repo_root}/.ci-artifacts/mali-opd-source.spdx.json"}
 
 if [[ ! "${registry}" =~ ^[a-zA-Z0-9.-]+(:[0-9]{1,5})?$ ]]; then
 	echo "HARBOR_REGISTRY must be a hostname with an optional port (no scheme or path)" >&2
@@ -29,6 +30,11 @@ fi
 
 if [[ ! -s "${sbom_path}" ]]; then
 	echo "Image SBOM is missing or empty: ${sbom_path}" >&2
+	exit 2
+fi
+
+if [[ ! -s "${source_sbom_path}" ]]; then
+	echo "Source SBOM is missing or empty: ${source_sbom_path}" >&2
 	exit 2
 fi
 
@@ -54,16 +60,24 @@ if [[ ! "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
 	exit 1
 fi
 
-docker run --rm \
-	--user "$(id -u):$(id -g)" \
-	--volume "${sbom_path}:/out/mali-opd-image.spdx.json:ro" \
-	--volume "${docker_config}/config.json:/tmp/registry-config.json:ro" \
-	ghcr.io/oras-project/oras:v1.5.0 \
-	attach \
-	--registry-config /tmp/registry-config.json \
-	--artifact-type application/spdx+json \
-	"${image_repository}@${digest}" \
-	/out/mali-opd-image.spdx.json:application/spdx+json
+attach_sbom() {
+	local sbom_path=$1
+	local sbom_name=$2
+
+	docker run --rm \
+		--user "$(id -u):$(id -g)" \
+		--volume "${sbom_path}:/out/${sbom_name}:ro" \
+		--volume "${docker_config}/config.json:/tmp/registry-config.json:ro" \
+		ghcr.io/oras-project/oras:v1.5.0 \
+		attach \
+		--registry-config /tmp/registry-config.json \
+		--artifact-type application/spdx+json \
+		"${image_repository}@${digest}" \
+	"/out/${sbom_name}:application/spdx+json"
+}
+
+attach_sbom "${source_sbom_path}" mali-opd-source.spdx.json
+attach_sbom "${sbom_path}" mali-opd-image.spdx.json
 
 mkdir -p "${repo_root}/.ci-artifacts"
 printf '%s@%s\n' "${image_repository}" "${digest}" >"${repo_root}/.ci-artifacts/mali-opd-image-ref.txt"

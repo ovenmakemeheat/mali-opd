@@ -1,4 +1,4 @@
-name: quality and security
+name: quality, security, and release image
 
 on:
   push:
@@ -8,52 +8,25 @@ on:
   workflow_dispatch:
 
 jobs:
-  quality:
+  release:
     if: github.ref == 'refs/heads/main'
     runs-on: mali-opd
     steps:
       - name: Check out source
         uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Run lint, types, tests, and builds
+      - name: Run lint, types, tests, builds, and backend smoke check
         run: bash scripts/ci-quality.sh
         env:
           CI_WEB_ORIGIN: https://localhost
-
-  security:
-    if: github.ref == 'refs/heads/main'
-    needs: quality
-    runs-on: mali-opd
-    steps:
-      - name: Check out source
-        uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Scan source and deployment manifests
+      - name: Scan source and deployment manifests, then generate source SBOM
         run: bash scripts/ci-scan.sh
-      - name: Save source SBOM
-        uses: https://data.forgejo.org/actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: mali-opd-source-sbom
-          path: .ci-artifacts/mali-opd-source.spdx.json
-
-  image:
-    if: github.ref == 'refs/heads/main'
-    needs: security
-    runs-on: mali-opd
-    steps:
-      - name: Check out source
-        uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Build, scan, and generate image SBOM
+      - name: Build and scan release image, then generate image SBOM
         run: bash scripts/ci-image.sh
         env:
           APP_ORIGIN: https://piang-cachyos.tailead846.ts.net
           CI_IMAGE_TAG: mali-opd:ci
           CI_COMMIT_SHA: ${{ github.sha }}
-      - name: Save image SBOM
-        uses: https://data.forgejo.org/actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: mali-opd-image-sbom
-          path: .ci-artifacts/mali-opd-image.spdx.json
-      - name: Publish image and attach SBOM
-        if: github.ref == 'refs/heads/main'
+      - name: Publish image and attach source and image SBOMs
         run: bash scripts/ci-publish-image.sh
         env:
           CI_COMMIT_SHA: ${{ github.sha }}
