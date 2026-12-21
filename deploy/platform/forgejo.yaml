@@ -22,6 +22,8 @@ metadata:
   namespace: forgejo
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: forgejo
@@ -88,6 +90,7 @@ spec:
               value: https://data.forgejo.org
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
           readinessProbe:
@@ -108,6 +111,8 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/gitea
+            - name: tmp
+              mountPath: /tmp
             - name: tls
               mountPath: /etc/forgejo/tls
               readOnly: true
@@ -115,6 +120,8 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: forgejo-data
+        - name: tmp
+          emptyDir: {}
         - name: tls
           secret:
             secretName: forgejo-tls

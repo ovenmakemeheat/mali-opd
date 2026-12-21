@@ -1,25 +1,32 @@
 log:
   level: info
+  job_level: info
 
 runner:
   file: /var/lib/forgejo-runner/.runner
   capacity: 1
   timeout: 3h
   shutdown_timeout: 30s
-  labels:
-    - mali-opd:host
-  envs:
-    CI: "true"
+  envs: {}
+  labels: ["mali-opd:host"]
 
 container:
   network: bridge
   privileged: false
   options: ""
-  workdir_parent: /var/lib/forgejo-runner/work
+  valid_volumes: []
+  docker_host: "-"
 
 host:
   workdir_parent: /var/lib/forgejo-runner/work
 
 cache:
-  enabled: true
-  dir: /var/lib/forgejo-runner/cache
+  enabled: false
+
+server:
+  connections:
+    mali-opd:
+      url: https://piang-cachyos.tailead846.ts.net:30444
+      uuid: "<runner UUID returned by Forgejo registration>"
+      token: "<40-character registration secret>"
+      labels: ["mali-opd:host"]
