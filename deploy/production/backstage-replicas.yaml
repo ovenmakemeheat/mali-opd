@@ -3,4 +3,4 @@ kind: Deployment
 metadata:
   name: backstage
 spec:
-  replicas: 0
+  replicas: 1
