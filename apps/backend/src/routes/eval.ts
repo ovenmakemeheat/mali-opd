@@ -15,7 +15,7 @@ import { evaluateWithLlmJudge } from "../services/llm-judge";
 
 export const evalRouter = new OpenAPIHono();
 
-const FIXTURES_DIR = join(import.meta.dir, "../eval/fixtures");
+const FIXTURES_DIR = join(import.meta.dirname, "../eval/fixtures");
 
 // Cache loaded test cases
 let testCaseCache: EvalTestCase[] | null = null;

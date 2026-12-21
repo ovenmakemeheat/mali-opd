@@ -39,8 +39,7 @@ app.route("/v1/auth", authRouter);
 // Require an authenticated Better Auth session for all data + AI routes.
 // `/health` stays public (liveness probe) and `/v1/auth/*` is mounted on the
 // raw `app` above, so neither is routed through this middleware.
-// `/eval` is a dev-only tool with no per-user data and is intentionally left
-// public so the eval dashboard keeps working without a login.
+// The evaluator can invoke models and expose detailed run output.
 api.use("/patients", authMiddleware);
 api.use("/patients/*", authMiddleware);
 api.use("/sessions", authMiddleware);
@@ -53,7 +52,9 @@ api.route("/health", healthRouter);
 api.route("/patients", patientsRouter);
 api.route("/sessions", sessionsRouter);
 api.route("/transcribe-audio", audioRouter);
-api.route("/eval", evalRouter);
+if (env.NODE_ENV !== "production") {
+	api.route("/eval", evalRouter);
+}
 
 // OpenAPI Spec — merge Hono routes + Better Auth schema
 const TAG_DEFINITIONS = [

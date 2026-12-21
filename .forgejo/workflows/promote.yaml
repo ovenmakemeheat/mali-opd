@@ -1,0 +1,31 @@
+name: promote production image
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_digest:
+        description: Immutable Harbor digest, sha256:<64 lowercase hex characters>
+        required: true
+        type: string
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main'
+    runs-on: mali-opd
+    steps:
+      - name: Check out source
+        uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          token: ${{ secrets.GITOPS_TOKEN }}
+      - name: Update the production image digest
+        run: bash scripts/ci-promote-image.sh "${{ inputs.image_digest }}"
+        env:
+          HARBOR_REGISTRY: ${{ vars.HARBOR_REGISTRY }}
+          HARBOR_PROJECT: mali-opd
+      - name: Commit GitOps promotion
+        run: |
+          git config user.name "Mali OPD Release Bot"
+          git config user.email "mali-opd-release@users.noreply.local"
+          git add deploy/production/kustomization.yaml
+          git commit -m "chore(release): promote image digest"
+          git push origin HEAD:main

@@ -1,0 +1,91 @@
+# Mali OPD self-hosted implementation plan
+
+The first deliverable is a reachable Mali OPD deployment that can complete a synthetic consultation from a separate client and survive a restart. Build release, evaluation, observability, analytics, and recovery capabilities around that workflow.
+
+## Target stack
+
+| Layer | Components |
+| --- | --- |
+| App | Next.js, Hono, Bun, Prisma, self-hosted PostgreSQL and Better Auth |
+| Hosting | Linux VMs, Terraform where the hypervisor supports provisioning, K3s, Helm, ingress, private DNS and trusted TLS. Docker Compose for local development |
+| Releases | Self-hosted Git and CI, Harbor, Argo CD, Trivy and image SBOMs |
+| AI | OpenRouter-hosted LLM and transcription by default, browser Web Speech API as an option, existing TypeScript evaluation runner, MLflow and k6 |
+| Observability | OpenTelemetry, Prometheus, Tempo and Grafana |
+| Analytics | PostgreSQL outbox, Kafka and schema registry, Airflow, S3-compatible object storage, Iceberg with REST catalog, Trino and dbt. Hive Metastore is optional |
+| Recovery | PostgreSQL point-in-time recovery with pgBackRest or WAL-G, off-host backups and a restore runbook |
+
+## 1. Deploy a reachable baseline
+
+- [x] Identify the existing PostgreSQL Compose service and the hosted inference dependency. The LLM and transcription clients currently target OpenRouter.
+- [x] Bind the local development database to loopback and check readiness against its configured user and database over TCP.
+- [x] Confirm available Linux host capacity, VM provisioning API, storage, and the client network. Use LAN or VPN access for the first deployment.
+- [x] Build runnable web and API images. Configure Prisma migrations, auth origins, and persistent PostgreSQL. Add ingress routes and trusted HTTPS so a remote browser can sign in and use the microphone. Keep the database and admin interfaces on the private network.
+- [x] Make inference endpoints configurable. The initial Phase 1 deployment validated local Ollama and Whisper; the active deployment now uses OpenRouter for chat and transcription, with Web Speech API available in the browser. Keep local inference disabled in the default deployment.
+- [x] Verify the active OpenRouter route with a synthetic consultation through the authenticated remote browser over trusted HTTPS; save the note, restart the app and PostgreSQL, and reopen the saved session.
+- [ ] Confirm the microphone flow from a physical second tailnet device.
+- [x] During Phase 1, verify trusted HTTPS and saved-session reopening from a second device. The current OpenRouter microphone check is tracked separately above.
+
+The backend accepts `LLM_BASE_URL` and `STT_BASE_URL` for OpenAI-compatible services. The default deployment sets `LLM_BASE_URL=https://openrouter.ai/api/v1`, uses `google/gemini-2.5-flash-lite` for chat and `openai/whisper-large-v3-turbo` for hosted transcription, and stores the shared `OPENROUTER_API_KEY` in the Kubernetes Secret. It leaves `STT_BASE_URL` unset so transcription uses OpenRouter. The web build uses its existing `whisper` provider mode for hosted transcription; browser-native `webspeech` remains available.
+
+### K3s lab deployment
+
+1. Create a `mali-opd` namespace and a Secret named `mali-opd` with `POSTGRES_PASSWORD`, `DATABASE_URL`, and `BETTER_AUTH_SECRET`. Use the `postgres` Service as the database host and `mali` as the database and user. Apply the PostgreSQL manifest from `deploy/base` in that namespace.
+2. Build `mali-opd:phase2` from the root Dockerfile in the node's container engine. Pass `--build-arg APP_ORIGIN=https://<lab-host>` using the HTTPS origin clients will actually open.
+3. Apply `deploy/base/configmap.yaml`. Add `OPENROUTER_API_KEY` to the existing `mali-opd` Secret without putting the key in source control. When upgrading the Phase 1 ConfigMap, explicitly remove its stale local STT setting before restarting: `kubectl patch configmap mali-opd -n mali-opd --type=json -p='[{"op":"remove","path":"/data/STT_BASE_URL"}]'`. Create the `mali-opd-tls` TLS Secret with a certificate trusted by the second device. Use a lab-only ingress reachable over the LAN or VPN.
+4. Apply the default Kustomize base with `kubectl apply -n mali-opd -k deploy/base` and check deployment readiness plus `/v1/health`. The schema init container uses `prisma migrate deploy`; the live baseline was compared with the versioned migration, matched exactly, and has no pending migrations.
+
+The Phase 1 local inference manifests are retained at `deploy/optional/phase1-local-inference.yaml` for reference and are not part of the default apply path. The default `deploy/base/app.yaml` policy allows cluster DNS, PostgreSQL, and outbound TCP 443 for OpenRouter. Standard Kubernetes NetworkPolicy has no portable hostname rule, so outbound HTTPS is allowed to any destination; use an egress gateway if the lab needs an OpenRouter-only hostname allowlist.
+
+The first synthetic Thai consultation was completed with local inference during Phase 1 and saved through an app, inference, and PostgreSQL restart. The active OpenRouter path has now completed a synthetic consultation from an authenticated remote browser over trusted HTTPS: chat extraction returned structured results, and a saved note reopened after restarting both the app and PostgreSQL. A 0.5-second silent WAV probe returned HTTP 200 with empty text; spoken-audio accuracy and the physical second-device microphone flow remain unconfirmed. The reachable URL is `https://piang-cachyos.tailead846.ts.net`, and its Tailscale-issued certificate verified as trusted HTTPS.
+
+```sh
+docker build --build-arg APP_ORIGIN=https://piang-cachyos.tailead846.ts.net -t mali-opd:phase2 .
+docker save -o /tmp/mali-opd-phase2.tar mali-opd:phase2
+sudo k3s ctr images import /tmp/mali-opd-phase2.tar
+kubectl apply -n mali-opd -k deploy/base
+kubectl scale -n mali-opd deployment/ollama deployment/whisper --replicas=0
+kubectl rollout restart -n mali-opd deployment/mali-opd statefulset/postgres
+```
+
+Create the `mali-opd` namespace and the `mali-opd` Secret and `mali-opd-tls` Secret before applying the manifests. `deploy/base/configmap.yaml` supplies the nonsecret runtime settings. Keep the OpenRouter key, generated passwords, and the Tailscale private key out of source control.
+
+## 2. Release and roll back
+
+Run lint, types, tests, builds, and scans in local CI. Publish images and SBOMs to Harbor. Promote pinned digests through Argo CD. Demonstrate drift detection, version-compatible migrations, and rollback by Git revert. Measure rollback time from a failed smoke check to a healthy consultation.
+
+### Local release work completed
+
+- `scripts/ci-quality.sh` passed with Bun 1.3.5 and Node 24: lint, type checks, 107 tests, backend build, web build, and a backend runtime smoke check for `/v1/health` plus all three evaluation fixtures.
+- `scripts/ci-scan.sh` passed with zero high or critical source vulnerabilities and zero high or critical Dockerfile/Kubernetes configuration findings. `scripts/ci-image.sh` built and scanned the release image with zero high or critical findings. Source and image SPDX SBOMs are generated under ignored `.ci-artifacts/`.
+- The live Phase 1 database matched `20261221000000_baseline` with no schema diff. The migration was marked applied without executing its table-creation SQL. The Phase 2 rollout ran `prisma migrate deploy` and found no pending migrations.
+- The Phase 2 image was built with `APP_ORIGIN=https://piang-cachyos.tailead846.ts.net`, loaded locally into K3s, and rolled out. Both app containers were ready; `/` and `/v1/health` returned HTTP 200 over trusted HTTPS. The saved consultation row count stayed at 1 before the later OpenRouter synthetic test.
+- The active runtime now uses OpenRouter chat and transcription. The deployment key is in the Kubernetes Secret, while model IDs and URLs stay in `deploy/base/configmap.yaml`. Ollama and local Whisper are scaled to zero; the Phase 1 manifests remain optional.
+- A synthetic consultation was analyzed using the configured OpenRouter model, and a clearly labeled note survived app and PostgreSQL restarts and reopened through the HTTPS browser session. The OpenRouter audio endpoint returned HTTP 200 for a valid WAV request; the silence probe returned an empty transcript.
+- An initial image trial failed because the bundled API used Bun's `import.meta.dir` under Node. `kubectl rollout undo` restored the previous healthy ReplicaSet. The path was changed to `import.meta.dirname`, the API was kept on Bun, and the runtime smoke check was added to local CI before retrying the rollout.
+
+### Remaining release acceptance
+
+- The `.forgejo/workflows/ci.yaml` definition exists, but no Forgejo server or runner is configured on this host, so a remote CI run has not happened. The repository's current Git remote is GitHub.
+- Harbor and Argo CD are not installed. No image has been published to Harbor, and the running Deployment still uses a local tag rather than a Harbor digest.
+- GitOps promotion, drift detection, rollback by Git revert, and rollback-time measurement remain untested. The successful Phase 2 rollout used `kubectl apply`; the failed trial used `kubectl rollout undo`.
+- The physical second tailnet device and microphone check remains unconfirmed; the synthetic OpenRouter consultation and save/restart/reopen check passed in the authenticated remote browser preview.
+
+## 3. Evaluate the AI workflow
+
+Extend the existing multi-turn runner with versioned synthetic Thai and English cases. Start with a patient correcting an earlier fact and an extraction timeout. Assert state transitions, negation, retry limits, fallback, and grounding against annotated evidence. Check tool calls for paths that actually use tools. Keep deterministic critical checks in CI and use a calibrated local judge for qualitative review. Track model, prompt, dataset, commit, and results in MLflow. Run fixed-load k6 comparisons for quality, throughput, latency, and memory.
+
+## 4. Observe and diagnose
+
+Trace a consultation and eval replay with OpenTelemetry. Record stage, outcome, release, model, retries, and latency. Keep transcripts, note bodies, patient identifiers, and raw model responses out of exported telemetry. Link Prometheus alerts in Grafana to Tempo traces. Inject an inference timeout and record detection and recovery time. Evaluate a local incident assistant on timeout, bad release, and stale data scenarios using synthetic telemetry and runbooks.
+
+## 5. Build and replay analytics
+
+Publish allowlisted events through a PostgreSQL outbox into Kafka with schema compatibility checks. Schedule bounded batches in Airflow, deduplicate by event ID, and record progress after a durable Iceberg write. Serve analytics in Trino and test freshness and rollups with dbt. Replay a batch and verify it produces the same totals. Measure backfill time against a fixed event volume.
+
+## 6. Restore and prove recovery
+
+Back up PostgreSQL, Git configuration, registry data, and the Iceberg catalog and storage off-host. Restore to a fresh environment and complete the same consultation from the second device. Record recovery time and the recovered data point. Publish synthetic demo evidence for release rollback, evaluation results, pipeline replay, and incident detection.
+
+## 7. Optional local LLM experiment (last)
+
+Only after the hosted default and the preceding release, evaluation, observability, analytics, and recovery work are complete, test a small local text model behind vLLM's OpenAI-compatible server. Start with `HuggingFaceTB/SmolLM2-135M-Instruct`, the 135M-parameter size in the SmolLM2 family, and assess vLLM/runtime compatibility and Thai extraction quality using synthetic cases. Keep OpenRouter as the default route. Do not add local Whisper: use browser Web Speech API or OpenRouter transcription. The 135M model is an experiment and must not be treated as a clinical-quality substitute without passing the evaluation suite.

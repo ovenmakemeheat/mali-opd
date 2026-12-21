@@ -13,6 +13,8 @@
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:migrate:status": "prisma migrate status",
     "db:studio": "prisma studio",
     "db:start": "docker compose up -d",
     "db:watch": "docker compose up",
@@ -21,16 +23,16 @@
   },
   "dependencies": {
     "@mali-opd/env": "workspace:*",
-    "@prisma/adapter-pg": "^7.2.0",
+    "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "catalog:",
     "dotenv": "catalog:",
     "pg": "^8.17.1",
+    "prisma": "^7.10.1",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@mali-opd/config": "workspace:*",
     "@types/pg": "^8.16.0",
-    "prisma": "^7.2.0",
     "typescript": "catalog:"
   }
 }

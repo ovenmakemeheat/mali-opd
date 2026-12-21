@@ -1,0 +1,25 @@
+log:
+  level: info
+
+runner:
+  file: /var/lib/forgejo-runner/.runner
+  capacity: 1
+  timeout: 3h
+  shutdown_timeout: 30s
+  labels:
+    - mali-opd:host
+  envs:
+    CI: "true"
+
+container:
+  network: bridge
+  privileged: false
+  options: ""
+  workdir_parent: /var/lib/forgejo-runner/work
+
+host:
+  workdir_parent: /var/lib/forgejo-runner/work
+
+cache:
+  enabled: true
+  dir: /var/lib/forgejo-runner/cache
