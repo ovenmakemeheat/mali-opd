@@ -65,6 +65,7 @@ attach_sbom() {
 	local sbom_name=$2
 
 	docker run --rm \
+		--network host \
 		--user "$(id -u):$(id -g)" \
 		--workdir /out \
 		--volume "${sbom_path}:/out/${sbom_name}:ro" \
