@@ -44,7 +44,7 @@ jobs:
       - name: Build, scan, and generate image SBOM
         run: bash scripts/ci-image.sh
         env:
-          APP_ORIGIN: https://localhost
+          APP_ORIGIN: https://piang-cachyos.tailead846.ts.net
           CI_IMAGE_TAG: mali-opd:ci
           CI_COMMIT_SHA: ${{ github.sha }}
       - name: Save image SBOM
