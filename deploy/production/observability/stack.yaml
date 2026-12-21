@@ -12,7 +12,12 @@ spec:
       labels:
         app: otel-collector
     spec:
+      automountServiceAccountToken: false
       securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -32,6 +37,8 @@ spec:
               containerPort: 4318
             - name: prometheus
               containerPort: 8889
+            - name: health
+              containerPort: 13133
           resources:
             requests:
               cpu: 50m
@@ -39,6 +46,22 @@ spec:
             limits:
               cpu: 300m
               memory: 256Mi
+          startupProbe:
+            httpGet:
+              path: /
+              port: health
+            failureThreshold: 12
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /
+              port: health
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: health
+            periodSeconds: 20
           volumeMounts:
             - name: config
               mountPath: /etc/otelcol-contrib/config.yaml
@@ -88,7 +111,12 @@ spec:
       labels:
         app: tempo
     spec:
+      automountServiceAccountToken: false
       securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -113,6 +141,16 @@ spec:
             limits:
               cpu: 500m
               memory: 384Mi
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 20
           volumeMounts:
             - name: config
               mountPath: /etc/tempo/tempo.yaml
@@ -164,7 +202,12 @@ spec:
       labels:
         app: prometheus
     spec:
+      automountServiceAccountToken: false
       securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -191,6 +234,22 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: http
+            periodSeconds: 20
           volumeMounts:
             - name: config
               mountPath: /etc/prometheus/prometheus.yaml
@@ -256,7 +315,12 @@ spec:
       labels:
         app: grafana
     spec:
+      automountServiceAccountToken: false
       securityContext:
+        runAsNonRoot: true
+        runAsUser: 472
+        runAsGroup: 472
+        fsGroup: 472
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -286,10 +350,33 @@ spec:
             limits:
               cpu: 300m
               memory: 384Mi
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 20
           volumeMounts:
             - name: datasources
               mountPath: /etc/grafana/provisioning/datasources/datasources.yaml
               subPath: grafana-datasources.yaml
+              readOnly: true
+            - name: datasources
+              mountPath: /etc/grafana/provisioning/dashboards/mali-opd.yaml
+              subPath: grafana-dashboards.yaml
+              readOnly: true
+            - name: dashboard-files
+              mountPath: /etc/grafana/dashboards
               readOnly: true
             - name: data
               mountPath: /var/lib/grafana
@@ -302,6 +389,14 @@ spec:
             items:
               - key: grafana-datasources.yaml
                 path: grafana-datasources.yaml
+              - key: grafana-dashboards.yaml
+                path: grafana-dashboards.yaml
+        - name: dashboard-files
+          configMap:
+            name: mali-opd-grafana-dashboard
+            items:
+              - key: overview.json
+                path: overview.json
         - name: data
           emptyDir:
             sizeLimit: 256Mi

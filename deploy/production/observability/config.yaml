@@ -27,7 +27,11 @@ data:
       prometheus:
         endpoint: 0.0.0.0:8889
         namespace: mali_opd_otel
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
     service:
+      extensions: [health_check]
       pipelines:
         traces:
           receivers: [otlp]
@@ -88,14 +92,30 @@ data:
     datasources:
       - name: Prometheus
         type: prometheus
+        uid: prometheus
         access: proxy
         url: http://prometheus:9090
         isDefault: true
       - name: Tempo
         type: tempo
+        uid: tempo
         access: proxy
         url: http://tempo:3200
         editable: false
+        jsonData:
+          serviceMap:
+            datasourceUid: prometheus
+  grafana-dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: mali-opd
+        orgId: 1
+        folder: Mali OPD
+        type: file
+        disableDeletion: true
+        editable: false
+        options:
+          path: /etc/grafana/dashboards
   tempo.yaml: |
     server:
       http_listen_port: 3200
