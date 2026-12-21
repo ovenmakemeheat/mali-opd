@@ -21,6 +21,7 @@ spec:
           securityContext:
             runAsNonRoot: true
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
           args: [--config=/etc/otelcol-contrib/config.yaml]
@@ -43,6 +44,8 @@ spec:
               mountPath: /etc/otelcol-contrib/config.yaml
               subPath: otel-collector.yaml
               readOnly: true
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: config
           configMap:
@@ -50,6 +53,8 @@ spec:
             items:
               - key: otel-collector.yaml
                 path: otel-collector.yaml
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
@@ -92,6 +97,7 @@ spec:
           securityContext:
             runAsNonRoot: true
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
           args: [-config.file=/etc/tempo/tempo.yaml]
@@ -114,6 +120,8 @@ spec:
               readOnly: true
             - name: data
               mountPath: /var/tempo
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: config
           configMap:
@@ -124,6 +132,8 @@ spec:
         - name: data
           emptyDir:
             sizeLimit: 2Gi
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
@@ -163,6 +173,7 @@ spec:
           securityContext:
             runAsNonRoot: true
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
           args:
@@ -194,6 +205,8 @@ spec:
               readOnly: true
             - name: data
               mountPath: /prometheus
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: config
           configMap:
@@ -214,6 +227,8 @@ spec:
         - name: data
           emptyDir:
             sizeLimit: 3Gi
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
@@ -250,6 +265,7 @@ spec:
           securityContext:
             runAsNonRoot: true
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
           env:
@@ -277,6 +293,8 @@ spec:
               readOnly: true
             - name: data
               mountPath: /var/lib/grafana
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: datasources
           configMap:
@@ -287,6 +305,8 @@ spec:
         - name: data
           emptyDir:
             sizeLimit: 256Mi
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
