@@ -121,12 +121,17 @@ export function buildJudgeUserPrompt(
 	result: EvalResult
 ): string {
 	return render("judge-user", {
+		caseId: testCase.id,
+		language: testCase.language,
 		steps: testCase.steps.map((s, i) => ({
 			stepNumber: i + 1,
 			label: s.label,
 			transcript: s.transcript,
 		})),
-		patient: testCase.patient,
+		patient: {
+			age: testCase.patient.age,
+			gender: testCase.patient.gender,
+		},
 		patientHistory: testCase.patient.history.join(", ") || "none",
 		symptomsJson: JSON.stringify(result.finalState.symptoms, null, 2),
 		differentialsJson: JSON.stringify(result.finalState.differentials, null, 2),

@@ -10,6 +10,7 @@ export const env = createEnv({
 		OPENROUTER_API_KEY: z.string().min(1).optional(),
 		LLM_BASE_URL: z.url().default("https://openrouter.ai/api/v1"),
 		LLM_API_KEY: z.string().min(1).optional(),
+		EVAL_JUDGE_MODEL: z.string().default("google/gemini-2.5-flash-lite"),
 		STT_BASE_URL: z.url().optional(),
 		STT_API_KEY: z.string().min(1).optional(),
 		NODE_ENV: z

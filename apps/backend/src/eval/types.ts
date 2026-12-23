@@ -92,6 +92,7 @@ export interface LlmJudgeResult {
 	concerns: string[];
 	model: string;
 	overallGrade: "A" | "B" | "C" | "D" | "F";
+	parseSuccess: boolean;
 	reasoning: string;
 	relevance: number;
 }

@@ -61,7 +61,27 @@ evalRouter.post("/run/:testCaseId", async (c) => {
 		return c.json({ error: "Test case not found" }, 404);
 	}
 	try {
-		const result = await runTestCase(tc);
+		const result = await runTestCase(tc, {
+			persist: c.req.query("persist") !== "false",
+		});
+		const memory = process.memoryUsage();
+		c.header("Cache-Control", "no-store");
+		c.header("X-Mali-Eval-Heap-Used-Bytes", String(memory.heapUsed));
+		c.header("X-Mali-Eval-Rss-Bytes", String(memory.rss));
+		c.header("X-Mali-Eval-Overall-Score", String(result.scores.overallScore));
+		c.header(
+			"X-Mali-Eval-Retry-Attempts",
+			String(
+				result.steps.reduce(
+					(sum, step) => sum + Math.max(0, step.attemptCount - 1),
+					0
+				)
+			)
+		);
+		c.header(
+			"X-Mali-Eval-Fallback-Steps",
+			String(result.steps.filter((step) => step.fallbackUsed).length)
+		);
 		return c.json(result);
 	} catch (err) {
 		console.error("[eval] Run failed:", err);

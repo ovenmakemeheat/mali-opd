@@ -147,7 +147,13 @@ function computeStepScores(
 	);
 }
 
-export async function runTestCase(testCase: EvalTestCase): Promise<EvalResult> {
+export async function runTestCase(
+	testCase: EvalTestCase,
+	options: { persist?: boolean } = {}
+): Promise<EvalResult> {
+	if (new URL(env.LLM_BASE_URL).origin !== "https://openrouter.ai") {
+		throw new Error("Synthetic model evaluation requires OpenRouter");
+	}
 	const sessionId = generateEvalId();
 	ensureEvalKb(sessionId);
 	const totalStart = performance.now();
@@ -212,7 +218,9 @@ export async function runTestCase(testCase: EvalTestCase): Promise<EvalResult> {
 		scores,
 	};
 
-	evalResults.set(result.id, result);
+	if (options.persist !== false) {
+		evalResults.set(result.id, result);
+	}
 
 	// Clean up eval KB
 	evalKbs.delete(sessionId);
