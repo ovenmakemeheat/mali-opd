@@ -1,0 +1,56 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mali-analytics-topic-init
+spec:
+  backoffLimit: 4
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: mali-analytics-topic-init
+        analytics-kafka-client: "true"
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: create-topic
+          image: confluentinc/cp-kafka:8.4.1
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "-ec"]
+          args:
+            - |
+              attempt=0
+              until kafka-broker-api-versions --bootstrap-server kafka.mali-opd.svc.cluster.local:9092 >/dev/null 2>&1; do
+                attempt=$((attempt + 1))
+                if [ "$attempt" -ge 60 ]; then
+                  echo "Kafka did not become ready before the topic setup deadline" >&2
+                  exit 1
+                fi
+                sleep 2
+              done
+              kafka-topics --bootstrap-server kafka.mali-opd.svc.cluster.local:9092 \
+                --create --if-not-exists \
+                --topic mali.analytics.v1 \
+                --partitions 1 \
+                --replication-factor 1 \
+                --config retention.ms=604800000 \
+                --config retention.bytes=1073741824
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi

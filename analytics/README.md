@@ -17,13 +17,17 @@ policy to `BACKWARD` before use. The publisher's `schemaVersion` is included in
 every record so later readers can route versioned payloads.
 
 The deployment worker expects a Kafka REST Proxy URL in `KAFKA_REST_URL` and
-the `mali.analytics.v1` topic. It batches at most 100 locked rows and stores a
-bounded transport error code rather than a broker error body. Failed rows stop
-retrying at 20 attempts and remain visible for operator replay. Retention and
-manual replay must be defined before a production topic is enabled.
+the `mali.analytics.v1` topic. The optional CronJob uses the in-cluster URL
+`http://kafka-rest:8082`, runs every five minutes, and publishes the default
+batch of ten locked rows per run. It stores a bounded transport error code
+rather than a broker error body. Failed rows stop retrying at 20 attempts and
+remain visible for operator replay. Retention and manual replay must be
+defined before a production topic is enabled.
 
-The current CachyOS lab does not run Kafka, Schema Registry, Airflow, S3,
-Iceberg, Trino, or dbt. The PostgreSQL event contract and publisher are
-implemented; the heavy data plane remains disabled while single-node memory,
-storage, and off-host object storage are not reserved. Do not point the
-publisher at a public or shared broker.
+`deploy/optional/analytics/` contains an isolated single-node lab manifest set
+for Kafka, Schema Registry, REST Proxy, topic bootstrap, and the suspended
+publisher. It is not part of the base or production apply path and has not
+been deployed. The application flag remains false. The CachyOS lab has no
+reserved analytics storage or off-host object store, so do not enable event
+creation or publication until durable downstream storage and a consumer are
+ready. Do not point the publisher at a public or shared broker.
