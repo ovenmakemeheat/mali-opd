@@ -1,0 +1,106 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mali-opd-postgres-backup
+spec:
+  schedule: "30 2 * * *"
+  suspend: true
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 900
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 21600
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: mali-opd-backup
+            app.kubernetes.io/part-of: mali-opd-recovery
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: postgres-backup
+              image: mali-opd-backup:phase6
+              imagePullPolicy: IfNotPresent
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              env:
+                - name: PGHOST
+                  value: postgres
+                - name: PGPORT
+                  value: "5432"
+                - name: PGUSER
+                  value: mali
+                - name: PGDATABASE
+                  value: mali
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: mali-opd
+                      key: POSTGRES_PASSWORD
+                - name: BACKUP_S3_URI
+                  valueFrom:
+                    secretKeyRef:
+                      name: mali-opd-backup-target
+                      key: BACKUP_S3_URI
+                - name: AGE_RECIPIENT
+                  valueFrom:
+                    secretKeyRef:
+                      name: mali-opd-backup-target
+                      key: AGE_RECIPIENT
+                - name: AWS_REGION
+                  valueFrom:
+                    secretKeyRef:
+                      name: mali-opd-backup-target
+                      key: AWS_REGION
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: mali-opd-backup-target
+                      key: AWS_ACCESS_KEY_ID
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: mali-opd-backup-target
+                      key: AWS_SECRET_ACCESS_KEY
+                - name: AWS_ENDPOINT_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: mali-opd-backup-target
+                      key: AWS_ENDPOINT_URL
+                      optional: true
+                - name: AWS_SESSION_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: mali-opd-backup-target
+                      key: AWS_SESSION_TOKEN
+                      optional: true
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                  ephemeral-storage: 1Gi
+                limits:
+                  cpu: "1"
+                  memory: 1Gi
+                  ephemeral-storage: 10Gi
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 10Gi
