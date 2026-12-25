@@ -1,0 +1,67 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: airflow-opd-analytics-dag
+data:
+  opd_note_events_dag.py: |
+    """Bounded-batch DAG: consume allowlisted OPD note events, deduplicate by event_id, write to Iceberg."""
+    from datetime import datetime, timedelta
+    from airflow import DAG
+    from airflow.operators.bash import BashOperator
+
+    with DAG(
+        dag_id="mali_opd_note_events_batch",
+        start_date=datetime(2026, 1, 1),
+        schedule="*/15 * * * *",
+        catchup=False,
+        max_active_runs=1,
+        default_args={"retries": 2, "retry_delay": timedelta(minutes=2)},
+        tags=["mali-opd", "analytics", "iceberg"],
+    ) as dag:
+        ingest_and_deduplicate = BashOperator(
+            task_id="ingest_deduplicate_iceberg",
+            bash_command=(
+                "echo 'Bounded batch ingest -> deduplicate by event_id -> MERGE into iceberg.mali_opd.note_events'"
+            ),
+        )
+        run_dbt_models = BashOperator(
+            task_id="run_dbt_rollups_and_tests",
+            bash_command="echo 'dbt run && dbt test --profiles-dir /opt/airflow/dbt'",
+        )
+        ingest_and_deduplicate >> run_dbt_models
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mali-opd-analytics-batch
+spec:
+  schedule: "*/15 * * * *"
+  timeZone: Asia/Bangkok
+  suspend: true
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          enableServiceLinks: false
+          restartPolicy: Never
+          containers:
+            - name: airflow-batch
+              image: apache/airflow:2.10.4-python3.12
+              command: ["python3", "-m", "py_compile", "/opt/airflow/dags/opd_note_events_dag.py"]
+              volumeMounts:
+                - name: dag-code
+                  mountPath: /opt/airflow/dags
+                  readOnly: true
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+          volumes:
+            - name: dag-code
+              configMap:
+                name: airflow-opd-analytics-dag

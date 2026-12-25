@@ -1,0 +1,36 @@
+version: 2
+
+sources:
+  - name: mali_opd_raw
+    schema: mali_opd
+    loaded_at_field: ingested_at
+    freshness:
+      warn_after: { count: 30, period: minute }
+      error_after: { count: 2, period: hour }
+    tables:
+      - name: note_events
+
+models:
+  - name: stg_opd_note_events
+    description: Deduplicated allowlisted OPD note events (no PHI/transcripts).
+    columns:
+      - name: event_id
+        tests:
+          - unique
+          - not_null
+      - name: note_count
+        tests:
+          - not_null
+
+  - name: mart_opd_daily_notes
+    description: Daily rollup of OPD note counts by event type.
+    columns:
+      - name: event_day
+        tests:
+          - not_null
+      - name: unique_event_count
+        tests:
+          - not_null
+      - name: total_note_count
+        tests:
+          - not_null

@@ -1,0 +1,12 @@
+mali_opd_trino:
+  target: dev
+  outputs:
+    dev:
+      type: trino
+      method: none
+      user: dbt
+      host: trino.mali-opd.svc.cluster.local
+      port: 8080
+      catalog: iceberg
+      schema: mali_opd
+      threads: 2

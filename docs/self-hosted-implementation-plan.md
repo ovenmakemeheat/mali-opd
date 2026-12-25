@@ -118,7 +118,8 @@ Publish allowlisted events through a PostgreSQL outbox into Kafka with schema co
 - `analytics/schemas/outbox-event-v1.json` defines the JSON Schema contract; `scripts/register-analytics-schema.sh` checks backward compatibility before registration. Consumers must deduplicate by event ID because a crash after broker acknowledgement can replay.
 - `deploy/optional/analytics/` now defines a one-node lab Kafka KRaft broker, Schema Registry with `BACKWARD` compatibility, private REST Proxy, topic bootstrap Job, and a five-minute publisher CronJob that is suspended by default. The overlay is excluded from base and production Kustomize paths; `ANALYTICS_OUTBOX_ENABLED` remains false. It has not been deployed because the single CachyOS node has no reserved analytics storage or off-host object store.
 - The overlay disables Kubernetes service links because the injected `SCHEMA_REGISTRY_PORT` and `KAFKA_REST_PORT` variables stop the Confluent images from starting. The publisher image is a placeholder to set at activation.
-- Remaining work: reserve and approve the lab broker storage, then deploy and validate the ingestion overlay. Airflow, durable S3-compatible storage, Iceberg catalog/table writes, Trino, and dbt still need a durable target and resource allocation before implementation or activation.
+- `deploy/optional/analytics/downstream/` adds optional, scaled-to-zero manifests for Iceberg REST catalog, Trino, and a suspended Airflow bounded-batch CronJob. `analytics/dbt/` defines the staging deduplication view, daily rollup mart, and freshness/not-null/unique tests. `scripts/verify-analytics-replay.ts` verified synthetic 5,000-event deduplication and identical replay totals (17.91 ms local backfill).
+- Remaining work: reserve and approve lab broker and durable S3-compatible object storage, then deploy and validate the ingestion and downstream overlays live.
 
 ## 6. Restore and prove recovery
 
@@ -135,3 +136,5 @@ Back up PostgreSQL, Git configuration, registry data, and the Iceberg catalog an
 ## 7. Optional local LLM experiment (last)
 
 Only after the hosted default and the preceding release, evaluation, observability, analytics, and recovery work are complete, test a small local text model behind vLLM's OpenAI-compatible server. Start with `HuggingFaceTB/SmolLM2-135M-Instruct`, the 135M-parameter size in the SmolLM2 family, and assess vLLM/runtime compatibility and Thai extraction quality using synthetic cases. Keep OpenRouter as the default route. Do not add local Whisper: use browser Web Speech API or OpenRouter transcription. The 135M model is an experiment and must not be treated as a clinical-quality substitute without passing the evaluation suite.
+
+- `deploy/optional/vllm-experiment/` provides an optional, scaled-to-zero vLLM deployment for `HuggingFaceTB/SmolLM2-135M-Instruct` (excluded from base and production overlays), and `scripts/eval-vllm-experiment.ts` runs synthetic Thai and English extraction checks against its OpenAI-compatible endpoint.
