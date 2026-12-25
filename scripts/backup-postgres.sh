@@ -14,13 +14,20 @@ if [[ -z "${backup_uri}" || "${backup_uri}" != s3://* ]]; then
 	echo "BACKUP_S3_URI must be a private s3:// bucket/prefix" >&2
 	exit 2
 fi
-if [[ -z "${age_recipient}" ]]; then
-	echo "AGE_RECIPIENT must be set to the off-host backup public key" >&2
+if [[ "${age_recipient}" != age1* ]]; then
+	echo "AGE_RECIPIENT must be the off-host age public key (age1...), never the private identity" >&2
 	exit 2
 fi
-command -v age >/dev/null
-command -v pg_restore >/dev/null
-command -v aws >/dev/null
+
+require_command() {
+	if ! command -v "$1" >/dev/null; then
+		echo "Required command not found: $1" >&2
+		exit 2
+	fi
+}
+require_command age
+require_command pg_restore
+require_command aws
 if [[ -n "${AWS_ENDPOINT_URL:-}" && "${AWS_ENDPOINT_URL}" != https://* ]]; then
 	echo "AWS_ENDPOINT_URL must use HTTPS" >&2
 	exit 2
@@ -33,10 +40,10 @@ case "${backup_source}" in
 		else
 			kubectl_command=("${kubectl_bin}")
 		fi
-		command -v "${kubectl_bin}" >/dev/null
+		require_command "${kubectl_bin}"
 		;;
 	direct)
-		command -v pg_dump >/dev/null
+		require_command pg_dump
 		: "${PGHOST:=postgres}"
 		: "${PGPORT:=5432}"
 		: "${PGUSER:=mali}"
@@ -49,7 +56,7 @@ case "${backup_source}" in
 esac
 
 backup_id=$(date -u +%Y%m%dT%H%M%SZ)
-working_dir=$(mktemp -d)
+working_dir=$(mktemp -d "${TMPDIR:-/tmp}/mali-backup.XXXXXX")
 trap 'rm -rf "${working_dir}"' EXIT
 dump_path="${working_dir}/mali-${backup_id}.dump"
 encrypted_path="${dump_path}.age"
@@ -72,7 +79,7 @@ rm -f "${dump_path}"
 	cd "${working_dir}"
 	sha256sum "$(basename "${encrypted_path}")" >"$(basename "${encrypted_path}").sha256"
 )
-target="${backup_uri%/}/postgres/${backup_id}"
-aws s3 cp --only-show-errors --sse AES256 "${encrypted_path}" "${target}.dump.age"
-aws s3 cp --only-show-errors --sse AES256 "${encrypted_path}.sha256" "${target}.dump.age.sha256"
-echo "Encrypted PostgreSQL backup uploaded: ${target}.dump.age"
+target="${backup_uri%/}/postgres/$(basename "${encrypted_path}")"
+aws s3 cp --only-show-errors --sse AES256 "${encrypted_path}" "${target}"
+aws s3 cp --only-show-errors --sse AES256 "${encrypted_path}.sha256" "${target}.sha256"
+echo "Encrypted PostgreSQL backup uploaded: ${target}"

@@ -4,6 +4,7 @@ metadata:
   name: mali-opd-postgres-backup
 spec:
   schedule: "30 2 * * *"
+  timeZone: Asia/Bangkok
   suspend: true
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
@@ -12,8 +13,8 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 1
-      activeDeadlineSeconds: 21600
-      ttlSecondsAfterFinished: 86400
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 604800
       template:
         metadata:
           labels:
@@ -22,6 +23,7 @@ spec:
         spec:
           restartPolicy: Never
           automountServiceAccountToken: false
+          enableServiceLinks: false
           securityContext:
             runAsNonRoot: true
             runAsUser: 999
@@ -82,6 +84,11 @@ spec:
                       name: mali-opd-backup-target
                       key: AWS_ENDPOINT_URL
                       optional: true
+                # S3-compatible providers may reject the CLI's newer default checksums.
+                - name: AWS_REQUEST_CHECKSUM_CALCULATION
+                  value: when_required
+                - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+                  value: when_required
                 - name: AWS_SESSION_TOKEN
                   valueFrom:
                     secretKeyRef:
@@ -92,15 +99,15 @@ spec:
                 requests:
                   cpu: 100m
                   memory: 256Mi
-                  ephemeral-storage: 1Gi
+                  ephemeral-storage: 256Mi
                 limits:
                   cpu: "1"
                   memory: 1Gi
-                  ephemeral-storage: 10Gi
+                  ephemeral-storage: 2Gi
               volumeMounts:
                 - name: tmp
                   mountPath: /tmp
           volumes:
             - name: tmp
               emptyDir:
-                sizeLimit: 10Gi
+                sizeLimit: 2Gi

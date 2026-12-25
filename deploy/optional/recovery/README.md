@@ -27,6 +27,22 @@ sudo -n kubectl create secret generic mali-opd-backup-target \
   -n mali-opd --from-env-file=/secure/path/mali-opd-backup-target.env
 ```
 
+### Backblaze B2 values
+
+| Key | Value |
+| --- | --- |
+| `BACKUP_S3_URI` | `s3://<bucket-name>/mali-opd` |
+| `AWS_ENDPOINT_URL` | `https://` plus the bucket's **Endpoint** field |
+| `AWS_REGION` | The region part of that endpoint, for example `us-west-004` |
+| `AWS_ACCESS_KEY_ID` | `keyID` of a Write Only key limited to this bucket |
+| `AWS_SECRET_ACCESS_KEY` | `applicationKey` of that key |
+
+The B2 master key does not work with the S3 API. Use a custom lifecycle rule
+with prefix `mali-opd/`, `daysFromUploadingToHiding: 30` and
+`daysFromHidingToDeleting: 1`. "Keep prior versions" never expires these
+archives because every backup has a unique name. If backups stop, this rule
+still removes the existing ones, so check that new backups keep arriving.
+
 Build and import the backup image on CachyOS:
 
 ```sh
@@ -59,13 +75,12 @@ sudo -n kubectl patch cronjob mali-opd-postgres-backup -n mali-opd \
 ```
 
 On the recovery host, download the matching archive and checksum from the
-private bucket. Use the same archive basename so `sha256sum -c` finds the
-encrypted file:
+private bucket, keeping their names so `sha256sum -c` finds the archive:
 
 ```sh
-aws s3 cp s3://<private-bucket>/mali-opd/postgres/<timestamp>.dump.age \
+aws s3 cp s3://<private-bucket>/mali-opd/postgres/mali-<timestamp>.dump.age \
   /secure/restore/mali-<timestamp>.dump.age
-aws s3 cp s3://<private-bucket>/mali-opd/postgres/<timestamp>.dump.age.sha256 \
+aws s3 cp s3://<private-bucket>/mali-opd/postgres/mali-<timestamp>.dump.age.sha256 \
   /secure/restore/mali-<timestamp>.dump.age.sha256
 cd /secure/restore
 sha256sum -c mali-<timestamp>.dump.age.sha256
@@ -74,7 +89,7 @@ age --decrypt --identity /secure/age/identity.txt \
 pg_restore --list mali-<timestamp>.dump >/dev/null
 ```
 
-The schedule is 02:30 in the cluster controller's timezone. The policy permits
+The schedule is 02:30 Asia/Bangkok. The policy permits
 database access, DNS, and outbound HTTPS on port 443; standard Kubernetes
 NetworkPolicy cannot constrain that egress by S3 hostname. Use an egress
 gateway for a strict destination allowlist. This backup covers PostgreSQL

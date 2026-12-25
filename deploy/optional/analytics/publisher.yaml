@@ -22,6 +22,9 @@ spec:
         spec:
           restartPolicy: Never
           automountServiceAccountToken: false
+          enableServiceLinks: false
+          imagePullSecrets:
+            - name: harbor-pull
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
@@ -30,6 +33,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: publisher
+              # Placeholder: set to the deployed app image before unsuspending (see README).
               image: mali-opd:phase2
               imagePullPolicy: IfNotPresent
               workingDir: /app/apps/backend

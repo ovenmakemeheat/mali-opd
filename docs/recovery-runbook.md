@@ -31,8 +31,8 @@ base and production overlays. Configure a dedicated
 `mali-opd-backup-target` Secret, build/import the backup image, then use one
 manual Job and a restore rehearsal before enabling the schedule. See the
 overlay README for the exact secret keys and commands. The job stages the dump
-and encrypted archive under `/tmp`; adjust its 10 GiB limit to at least twice
-the measured compressed dump size before use.
+and encrypted archive under `/tmp`; keep its 2 GiB limit at least twice the
+measured compressed dump size.
 
 ## Back up the remaining platform state
 

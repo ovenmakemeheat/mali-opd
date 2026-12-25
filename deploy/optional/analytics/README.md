@@ -42,10 +42,14 @@ SCHEMA_REGISTRY_URL=http://127.0.0.1:8081 scripts/register-analytics-schema.sh
 The publisher CronJob is suspended in its manifest, and the application
 ConfigMap still sets `ANALYTICS_OUTBOX_ENABLED=false`. For an intentional
 activation, first update the GitOps-managed ConfigMap to enable the outbox,
-roll out the app so its environment is refreshed, and then unsuspend the
-publisher:
+roll out the app so its environment is refreshed. The publisher manifest has a
+placeholder image, so point it at the image the app is running, then unsuspend:
 
 ```sh
+APP_IMAGE=$(kubectl get deployment mali-opd -n mali-opd \
+  -o jsonpath='{.spec.template.spec.containers[?(@.name=="api")].image}')
+kubectl set image -n mali-opd cronjob/analytics-outbox-publisher \
+  publisher="$APP_IMAGE"
 kubectl patch cronjob analytics-outbox-publisher -n mali-opd --type=merge \
   -p '{"spec":{"suspend":false}}'
 ```

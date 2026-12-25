@@ -32,6 +32,8 @@ spec:
     spec:
       terminationGracePeriodSeconds: 60
       automountServiceAccountToken: false
+      # Service env vars such as SCHEMA_REGISTRY_PORT stop Confluent images starting.
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
