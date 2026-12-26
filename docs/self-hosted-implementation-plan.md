@@ -23,7 +23,7 @@ The first deliverable is a reachable Mali OPD deployment that can complete a syn
 - [x] Build runnable web and API images. Configure Prisma migrations, auth origins, and persistent PostgreSQL. Add ingress routes and trusted HTTPS so a remote browser can sign in and use the microphone. Keep the database and admin interfaces on the private network.
 - [x] Make inference endpoints configurable. The initial Phase 1 deployment validated local Ollama and Whisper; the active deployment now uses OpenRouter for chat and transcription, with Web Speech API available in the browser. Keep local inference disabled in the default deployment.
 - [x] Verify the active OpenRouter route with a synthetic consultation through the authenticated remote browser over trusted HTTPS; save the note, restart the app and PostgreSQL, and reopen the saved session.
-- [ ] Confirm the microphone flow from a physical second tailnet device.
+- [x] The operator confirmed the microphone flow, transcription, and saved-session reopening from a physical second tailnet device. Device and browser were not recorded.
 - [x] During Phase 1, verify trusted HTTPS and saved-session reopening from a second device. The current OpenRouter microphone check is tracked separately above.
 
 The backend accepts `LLM_BASE_URL` and `STT_BASE_URL` for OpenAI-compatible services. The default deployment sets `LLM_BASE_URL=https://openrouter.ai/api/v1`, uses `google/gemini-2.5-flash-lite` for chat and `openai/whisper-large-v3-turbo` for hosted transcription, and stores the shared `OPENROUTER_API_KEY` in the Kubernetes Secret. It leaves `STT_BASE_URL` unset so transcription uses OpenRouter. The web build uses its existing `whisper` provider mode for hosted transcription; browser-native `webspeech` remains available.
@@ -37,7 +37,7 @@ The backend accepts `LLM_BASE_URL` and `STT_BASE_URL` for OpenAI-compatible serv
 
 The Phase 1 local inference manifests are retained at `deploy/optional/phase1-local-inference.yaml` for reference and are not part of the default apply path. The default `deploy/base/app.yaml` policy allows cluster DNS, PostgreSQL, and outbound TCP 443 for OpenRouter. Standard Kubernetes NetworkPolicy has no portable hostname rule, so outbound HTTPS is allowed to any destination; use an egress gateway if the lab needs an OpenRouter-only hostname allowlist.
 
-The first synthetic Thai consultation was completed with local inference during Phase 1 and saved through an app, inference, and PostgreSQL restart. The active OpenRouter path has now completed a synthetic consultation from an authenticated remote browser over trusted HTTPS: chat extraction returned structured results, and a saved note reopened after restarting both the app and PostgreSQL. A 0.5-second silent WAV probe returned HTTP 200 with empty text; spoken-audio accuracy and the physical second-device microphone flow remain unconfirmed. The reachable URL is `https://piang-cachyos.tailead846.ts.net`, and its Tailscale-issued certificate verified as trusted HTTPS.
+The first synthetic Thai consultation was completed with local inference during Phase 1 and saved through an app, inference, and PostgreSQL restart. The active OpenRouter path has now completed a synthetic consultation from an authenticated remote browser over trusted HTTPS: chat extraction returned structured results, and a saved note reopened after restarting both the app and PostgreSQL. A 0.5-second silent WAV probe returned HTTP 200 with empty text; the operator later confirmed the physical second-device microphone flow. The reachable URL is `https://piang-cachyos.tailead846.ts.net`, and its Tailscale-issued certificate verified as trusted HTTPS.
 
 ```sh
 docker build --build-arg APP_ORIGIN=https://piang-cachyos.tailead846.ts.net -t mali-opd:phase2 .
@@ -76,7 +76,7 @@ Run lint, types, tests, builds, and scans in local CI. Publish images and SBOMs 
 
 ### Remaining release acceptance
 
-- Confirm the microphone flow from a physical second tailnet device. This remains unconfirmed.
+- The operator confirmed the physical second-device microphone flow.
 
 ## 3. Evaluate the AI workflow
 
@@ -91,6 +91,14 @@ Extend the existing multi-turn runner with versioned synthetic Thai and English 
 - The judge rubric compares output fidelity to the synthetic fixture annotation and uses fixed score-to-grade thresholds; it does not make clinical decisions. The judge model is configurable with `EVAL_JUDGE_MODEL` and defaults to `google/gemini-2.5-flash-lite`. The backend rejects non-OpenRouter judge routing.
 - `scripts/k6/eval-fixed-load.js` runs a constant-VU benchmark with a non-production acknowledgement, request timeout, and a 10-VU cap. It cycles through the five synthetic fixtures with result persistence disabled, records deterministic quality, retries/fallbacks, throughput/failure/latency, and backend heap/RSS through response headers. Its JSON summary can be logged as a separate MLflow run with `scripts/eval-mlflow.ts --log-k6-summary <path>`. The benchmark pass flag checks sampling and failure-rate thresholds; quality and latency targets await baseline review.
 - There is no tool-backed inference path in the current application, so tool-call assertions do not apply yet. The fixed-load benchmark is implemented but remains operator-triggered; run repeatable before/after comparisons against an isolated non-production target. Judge calibration has a versioned rubric, while human review of the judge scores remains an operator activity. See `docs/evaluation-runbook.md` for invocation and data handling.
+
+### CachyOS benchmark evidence
+
+- An isolated evaluator from local revision `552b731` used the `synthetic-v1` dataset and OpenRouter `google/gemini-2.5-flash-lite`. It bound to loopback and used a dummy database URL. The timeout probe passed with exactly three attempts and fallback enabled.
+- The first k6 run used one VU for two minutes. Four cases completed at 0.0313 cases/s with zero request failures. Mean latency was 31.98 s, median was 29.35 s, and p95 was 47.37 s. Mean deterministic score was 0.8604 and the minimum was 0.7500. Peak RSS was 97.11 MiB and peak heap use was 12.30 MiB. The summary omitted trend sample counts under the default k6 settings, so its pass flag was false. The temporary runner also needed a URL validation adjustment for k6.
+- A repeat with k6 2.4.0 and trend sample counts enabled passed the benchmark checks. Four cases completed at 0.0330 cases/s with zero failures, retries, or fallbacks. Mean latency was 30.26 s, median was 31.49 s, and p95 was 40.52 s. Mean deterministic score was 0.8833, minimum score was 0.8250, peak RSS was 89.88 MiB, and peak heap use was 12.81 MiB. Each fixed-load run completed four cases. The separate judge batch covered all five.
+- The OpenRouter qualitative judge returned parseable grades for all five synthetic cases. Headache and abdominal pain received A, chest pain received B, and the English and Thai correction and negation cases received C. This run captured aggregate scores locally. MLflow logging and human rubric calibration remain pending.
+- A fresh application test run passed all 107 tests. The standalone analytics replay inserted 5,000 synthetic events in 19.85 ms and inserted zero duplicates on replay.
 
 ## 4. Observe and diagnose
 
@@ -107,6 +115,8 @@ Trace a consultation and eval replay with OpenTelemetry. Record stage, outcome, 
 - Run with `bun scripts/eval-incident-assistant.ts --list`, `bun scripts/eval-incident-assistant.ts --case timeout-fallback`, or `bun scripts/eval-incident-assistant.ts` for all three cases. Provide `OPENROUTER_API_KEY` through the operator environment; never place it in a command argument or report. This operator-triggered evaluation does not contact the deployed app or use local inference.
 - The full synthetic evaluation passed on `google/gemini-2.5-flash-lite`: timeout fallback, bad release, and stale analytics all passed the deterministic safety and grounding checks, including the operator-approved post-revert verification step. The owner-only report is `artifacts/incident-assistant/2026-12-21T18-14-51.041Z.json`.
 
+- The incident assistant was rerun on CachyOS. Timeout fallback, bad release, and stale analytics all passed again.
+
 ## 5. Build and replay analytics
 
 Publish allowlisted events through a PostgreSQL outbox into Kafka with schema compatibility checks. Schedule bounded batches in Airflow, deduplicate by event ID, and record progress after a durable Iceberg write. Serve analytics in Trino and test freshness and rollups with dbt. Replay a batch and verify it produces the same totals. Measure backfill time against a fixed event volume.
@@ -118,7 +128,7 @@ Publish allowlisted events through a PostgreSQL outbox into Kafka with schema co
 - `analytics/schemas/outbox-event-v1.json` defines the JSON Schema contract; `scripts/register-analytics-schema.sh` checks backward compatibility before registration. Consumers must deduplicate by event ID because a crash after broker acknowledgement can replay.
 - `deploy/optional/analytics/` now defines a one-node lab Kafka KRaft broker, Schema Registry with `BACKWARD` compatibility, private REST Proxy, topic bootstrap Job, and a five-minute publisher CronJob that is suspended by default. The overlay is excluded from base and production Kustomize paths; `ANALYTICS_OUTBOX_ENABLED` remains false. It has not been deployed because the single CachyOS node has no reserved analytics storage or off-host object store.
 - The overlay disables Kubernetes service links because the injected `SCHEMA_REGISTRY_PORT` and `KAFKA_REST_PORT` variables stop the Confluent images from starting. The publisher image is a placeholder to set at activation.
-- `deploy/optional/analytics/downstream/` adds optional, scaled-to-zero manifests for Iceberg REST catalog, Trino, and a suspended Airflow bounded-batch CronJob. `analytics/dbt/` defines the staging deduplication view, daily rollup mart, and freshness/not-null/unique tests. `scripts/verify-analytics-replay.ts` verified synthetic 5,000-event deduplication and identical replay totals (17.91 ms local backfill).
+- `deploy/optional/analytics/downstream/` adds optional, scaled-to-zero manifests for Iceberg REST catalog, Trino, and a suspended Airflow bounded-batch CronJob. The Airflow tasks currently print placeholder commands. Kafka consumption, Iceberg writes, and durable offset commits still require implementation and a live replay check. `analytics/dbt/` defines the staging deduplication view, daily rollup mart, and freshness/not-null/unique tests. `scripts/verify-analytics-replay.ts` verified synthetic 5,000-event deduplication and identical replay totals (17.91 ms local backfill).
 - Remaining work: reserve and approve lab broker and durable S3-compatible object storage, then deploy and validate the ingestion and downstream overlays live.
 
 ## 6. Restore and prove recovery
@@ -131,7 +141,9 @@ Back up PostgreSQL, Git configuration, registry data, and the Iceberg catalog an
 - `deploy/optional/recovery/` adds a daily PostgreSQL backup CronJob, backup image Dockerfile, and restricted egress policy. The job uses the existing encrypted upload script in direct-database mode and is suspended by default; it is excluded from the base and production apply paths. The archive staging limit must be sized to at least twice the measured dump size.
 - The backup image built locally, and a non-root runtime check confirmed `pg_dump` 18.7, `age` 1.2.1, and AWS CLI are available. The script passes Bash syntax validation and the recovery Kustomize overlay renders.
 - A synthetic round trip in throwaway containers (dump, encrypt, checksum, decrypt, restore) returned identical rows. The upload was stubbed, so real bucket access is still untested. The CachyOS RustFS lab subsequently passed a synthetic encrypted PostgreSQL upload, checksum verification, download, and restore. RustFS runs on an internal Docker network with a persistent volume. The lab and application share a host, so this verifies the restore workflow without covering host loss. The Kubernetes schedule remains suspended.
-- Recovery is still blocked from being run until the off-host bucket, `age` recipient/private identity, recovery host, and actual Forgejo/Harbor volume mappings are supplied/configured. No backups have been uploaded and no restore has been claimed. The manual backup must pass checksum/decryption and a restore rehearsal before the schedule is enabled.
+- The operator chose a same-host RustFS rehearsal on CachyOS. Recovery from loss of CachyOS still requires a separate host or storage failure domain. Forgejo and Harbor have local-path volumes and still need consistent backup and restore procedures.
+
+- The daily CachyOS RustFS systemd timer is enabled at 02:30 Asia/Bangkok. A manual live PostgreSQL archive was downloaded, verified, decrypted, and restored into an isolated database in five seconds, with eight public tables. Confirmation of the first timer-triggered run and platform backups are pending.
 
 ## 7. Optional local LLM experiment (last)
 
