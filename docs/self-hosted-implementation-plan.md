@@ -97,7 +97,7 @@ Extend the existing multi-turn runner with versioned synthetic Thai and English 
 - An isolated evaluator from local revision `552b731` used the `synthetic-v1` dataset and OpenRouter `google/gemini-2.5-flash-lite`. It bound to loopback and used a dummy database URL. The timeout probe passed with exactly three attempts and fallback enabled.
 - The first k6 run used one VU for two minutes. Four cases completed at 0.0313 cases/s with zero request failures. Mean latency was 31.98 s, median was 29.35 s, and p95 was 47.37 s. Mean deterministic score was 0.8604 and the minimum was 0.7500. Peak RSS was 97.11 MiB and peak heap use was 12.30 MiB. The summary omitted trend sample counts under the default k6 settings, so its pass flag was false. The temporary runner also needed a URL validation adjustment for k6.
 - A repeat with k6 2.4.0 and trend sample counts enabled passed the benchmark checks. Four cases completed at 0.0330 cases/s with zero failures, retries, or fallbacks. Mean latency was 30.26 s, median was 31.49 s, and p95 was 40.52 s. Mean deterministic score was 0.8833, minimum score was 0.8250, peak RSS was 89.88 MiB, and peak heap use was 12.81 MiB. Each fixed-load run completed four cases. The separate judge batch covered all five.
-- The OpenRouter qualitative judge returned parseable grades for all five synthetic cases. Headache and abdominal pain received A, chest pain received B, and the English and Thai correction and negation cases received C. This run captured aggregate scores locally. MLflow logging and human rubric calibration remain pending.
+- The OpenRouter qualitative judge returned parseable grades for all five synthetic cases. Headache and abdominal pain received A, chest pain received B, and the English and Thai correction and negation cases received C. Both benchmark summaries and all five judge runs were logged to a local MLflow SQLite store. All seven records were verified as finished. Human rubric calibration remains pending.
 - A fresh application test run passed all 107 tests. The standalone analytics replay inserted 5,000 synthetic events in 19.85 ms and inserted zero duplicates on replay.
 
 ## 4. Observe and diagnose
@@ -144,6 +144,8 @@ Back up PostgreSQL, Git configuration, registry data, and the Iceberg catalog an
 - The operator chose a same-host RustFS rehearsal on CachyOS. Recovery from loss of CachyOS still requires a separate host or storage failure domain. Forgejo and Harbor have local-path volumes and still need consistent backup and restore procedures.
 
 - The daily CachyOS RustFS systemd timer is enabled at 02:30 Asia/Bangkok. A manual live PostgreSQL archive was downloaded, verified, decrypted, and restored into an isolated database in five seconds, with eight public tables. Confirmation of the first timer-triggered run and platform backups are pending.
+
+- A Forgejo application dump and a Harbor PostgreSQL metadata dump were encrypted and uploaded to local RustFS. Both downloads passed checksum verification and decryption. Harbor registry blobs and a full platform restore rehearsal remain pending.
 
 ## 7. Optional local LLM experiment (last)
 
