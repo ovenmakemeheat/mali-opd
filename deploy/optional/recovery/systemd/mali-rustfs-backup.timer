@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily Mali OPD local backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 Asia/Bangkok
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -27,21 +27,44 @@ sudo -n kubectl create secret generic mali-opd-backup-target \
   -n mali-opd --from-env-file=/secure/path/mali-opd-backup-target.env
 ```
 
-### Backblaze B2 values
+### CachyOS RustFS rehearsal
+
+The `mali-rustfs` Docker container uses the persistent `mali-rustfs-data`
+volume and the internal `mali-recovery-lab` network, with no published ports.
+Lab clients on that network use `http://mali-rustfs:9000`. The private
+`mali-opd-backups` bucket has versioning enabled. The container loads its
+credentials and SSE-S3 master key from
+`~/.config/mali-rustfs-lab/credentials.env`.
+
+A synthetic PostgreSQL dump was encrypted with age, uploaded with its
+checksum using SSE-S3, downloaded, verified, and restored into a fresh
+database with the expected row. The Kubernetes backup job remains
+unapplied. The lab volume shares CachyOS's host failure domain.
+
+### Separate-host RustFS target
+
+Run RustFS on a separate physical machine with persistent storage. Keep the
+S3 endpoint private to the LAN or tailnet and serve it with trusted HTTPS on
+port 443 so the backup pod can reach it through its existing egress policy.
+Configure RustFS using its [S3 guide](https://docs.rustfs.com/en/administration/protocols/s3).
+
+Create a private bucket named `mali-opd-backups`, enable versioning, and set a
+retention policy for the `mali-opd/` prefix. Create a dedicated upload identity
+scoped to that prefix and a separate read identity for restores. Keep the
+restore credential and private age identity separate from CachyOS.
 
 | Key | Value |
 | --- | --- |
-| `BACKUP_S3_URI` | `s3://<bucket-name>/mali-opd` |
-| `AWS_ENDPOINT_URL` | `https://` plus the bucket's **Endpoint** field |
-| `AWS_REGION` | The region part of that endpoint, for example `us-west-004` |
-| `AWS_ACCESS_KEY_ID` | `keyID` of a Write Only key limited to this bucket |
-| `AWS_SECRET_ACCESS_KEY` | `applicationKey` of that key |
+| `BACKUP_S3_URI` | `s3://mali-opd-backups/mali-opd` |
+| `AWS_ENDPOINT_URL` | The private RustFS HTTPS origin |
+| `AWS_REGION` | The configured RustFS region |
+| `AWS_ACCESS_KEY_ID` | RustFS upload identity access key |
+| `AWS_SECRET_ACCESS_KEY` | RustFS upload identity secret key |
 
-The B2 master key does not work with the S3 API. Use a custom lifecycle rule
-with prefix `mali-opd/`, `daysFromUploadingToHiding: 30` and
-`daysFromHidingToDeleting: 1`. "Keep prior versions" never expires these
-archives because every backup has a unique name. If backups stop, this rule
-still removes the existing ones, so check that new backups keep arriving.
+Use path-style addressing if the endpoint lacks bucket subdomain DNS. On the
+restore host set `AWS_ENDPOINT_URL` and the RustFS region, and use a profile
+with the read identity and `s3.addressing_style = path`. Verify an upload
+using the script's SSE-S3 setting and restore it before enabling the schedule.
 
 Build and import the backup image on CachyOS:
 

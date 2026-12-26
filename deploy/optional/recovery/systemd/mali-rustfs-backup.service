@@ -1,0 +1,9 @@
+[Unit]
+Description=Mali OPD PostgreSQL backup to local RustFS
+Requires=docker.service k3s.service
+After=docker.service k3s.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=30min
+ExecStart=/usr/local/sbin/mali-rustfs-backup
