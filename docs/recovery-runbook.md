@@ -78,11 +78,16 @@ Upload only encrypted archives and verify the uploaded checksum.
 6. Record recovery time and the newest recovered database timestamp without
    copying note or transcript content into the evidence.
 
-## Current blocker
+## CachyOS recovery lab
 
-The CachyOS deployment has no off-host backup bucket, `age` recipient, or
-recovery host configured. The host script and suspended Kubernetes job are
-prepared, but no backup is uploaded until those operator-held values are
-installed and the archive is restored successfully on the separate recovery
-host. The repository and Harbor volume paths also need to be confirmed from
-the live PVC mappings before snapshot automation is enabled.
+The systemd timer uploads encrypted PostgreSQL backups to local RustFS every
+day at 02:30 Bangkok time. Check the schedule and latest run with
+`systemctl list-timers mali-rustfs-backup.timer` and
+`journalctl -u mali-rustfs-backup.service`. The first timer archive restored
+into an isolated PostgreSQL database.
+
+Forgejo and Harbor archives are under `mali-opd/platform/`. The Harbor registry
+archive was captured while the service was running, separately from its
+database metadata. Use a coordinated snapshot or quiesce writes when taking
+a matched backup for a full Harbor restore. The lab's application, backup
+volume, and restore identity share the same physical host.
