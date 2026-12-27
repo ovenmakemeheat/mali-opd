@@ -9,6 +9,21 @@ image_tag=${CI_IMAGE_TAG:-mali-opd:ci}
 backstage_image_tag=${CI_BACKSTAGE_IMAGE_TAG:-backstage:ci}
 commit_sha=${CI_COMMIT_SHA:-${GITHUB_SHA:-unknown}}
 
+if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet k3s; then
+	disk_fields=$(df -Pk "${repo_root}" | awk 'NR == 2 { print $2, $4 }')
+	read -r filesystem_kib available_kib <<<"${disk_fields}" || true
+	if [[ ! "${filesystem_kib:-}" =~ ^[0-9]+$ || ! "${available_kib:-}" =~ ^[0-9]+$ ]]; then
+		echo "Unable to read free space for the active K3s host; refusing the image build." >&2
+		exit 1
+	fi
+	minimum_available_kib=$((filesystem_kib * 15 / 100 + 5 * 1024 * 1024))
+	if ((available_kib < minimum_available_kib)); then
+		printf 'Refusing the image build on the active K3s host: %d GiB available, %d GiB required to keep disk-pressure headroom.\n' \
+			"$((available_kib / 1024 / 1024))" "$((minimum_available_kib / 1024 / 1024))" >&2
+		exit 1
+	fi
+fi
+
 mkdir -p "${cache_dir}" "${repo_root}/.ci-artifacts"
 
 docker build \
