@@ -20,13 +20,11 @@ data:
     ) as dag:
         ingest_and_deduplicate = BashOperator(
             task_id="ingest_deduplicate_iceberg",
-            bash_command=(
-                "echo 'Bounded batch ingest -> deduplicate by event_id -> MERGE into iceberg.mali_opd.note_events'"
-            ),
+            bash_command="/home/airflow/analytics-venv/bin/python /opt/airflow/batch.py",
         )
         run_dbt_models = BashOperator(
             task_id="run_dbt_rollups_and_tests",
-            bash_command="echo 'dbt run && dbt test --profiles-dir /opt/airflow/dbt'",
+            bash_command="/home/airflow/analytics-venv/bin/dbt build --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt",
         )
         ingest_and_deduplicate >> run_dbt_models
 ---
@@ -43,13 +41,21 @@ spec:
     spec:
       backoffLimit: 1
       template:
+        metadata:
+          labels:
+            app: mali-analytics-batch
+            analytics-kafka-client: "true"
         spec:
           enableServiceLinks: false
+          automountServiceAccountToken: false
           restartPolicy: Never
           containers:
             - name: airflow-batch
-              image: apache/airflow:2.10.4-python3.12
-              command: ["python3", "-m", "py_compile", "/opt/airflow/dags/opd_note_events_dag.py"]
+              image: mali-opd-analytics-batch:lab
+              imagePullPolicy: IfNotPresent
+              command: ["bash", "-ec"]
+              args:
+                - airflow db migrate && airflow dags test mali_opd_note_events_batch
               volumeMounts:
                 - name: dag-code
                   mountPath: /opt/airflow/dags
@@ -60,7 +66,7 @@ spec:
                   memory: 256Mi
                 limits:
                   cpu: 500m
-                  memory: 512Mi
+                  memory: 1Gi
           volumes:
             - name: dag-code
               configMap:

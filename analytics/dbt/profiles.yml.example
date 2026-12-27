@@ -5,7 +5,7 @@ mali_opd_trino:
       type: trino
       method: none
       user: dbt
-      host: trino.mali-opd.svc.cluster.local
+      host: trino
       port: 8080
       catalog: iceberg
       schema: mali_opd
