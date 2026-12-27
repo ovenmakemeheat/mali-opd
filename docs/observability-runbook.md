@@ -59,5 +59,5 @@ count, outcome, and duration. It must not contain transcript text, note bodies,
 patient identifiers, or raw model responses.
 
 Prometheus retains seven days and Tempo retains 24 hours on local ephemeral
-storage. A pod restart can clear this observability history; it is not part of
-the off-host recovery set.
+storage. A pod restart can clear this observability history; it is not included
+in the local RustFS backup set.

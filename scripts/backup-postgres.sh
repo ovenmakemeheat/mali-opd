@@ -15,7 +15,7 @@ if [[ -z "${backup_uri}" || "${backup_uri}" != s3://* ]]; then
 	exit 2
 fi
 if [[ "${age_recipient}" != age1* ]]; then
-	echo "AGE_RECIPIENT must be the off-host age public key (age1...), never the private identity" >&2
+	echo "AGE_RECIPIENT must be an age public key (age1...), never the private identity" >&2
 	exit 2
 fi
 

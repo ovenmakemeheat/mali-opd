@@ -1,93 +1,78 @@
-# Mali OPD recovery runbook
+# Mali OPD CachyOS recovery runbook
 
-This runbook is for synthetic and real deployment data. Keep backups encrypted
-before upload and store the `age` private identity separately from CachyOS.
-Do not put S3 credentials, private keys, Kubernetes Secrets, or patient data in
+The operator selected an on-prem RustFS container on CachyOS as the backup
+target. The application, RustFS data volume, and restore host share one physical
+machine, so this setup covers service or database recovery but does not protect
+against host loss. Keep the age private identity outside the repository and
+never put credentials, private keys, Kubernetes Secrets, or patient data in
 Git.
 
-## PostgreSQL backup
+## Active PostgreSQL schedule
 
-Install `kubectl`, `pg_restore`, `age`, and AWS CLI on the operator host. Create
-an `age` key pair and keep its private identity off-host. Set the recipient and
-private bucket/prefix in the operator's secret manager, then run:
-
-```sh
-BACKUP_S3_URI=s3://<private-bucket>/mali-opd \
-AGE_RECIPIENT=<age-public-recipient> \
-MALI_KUBECTL_SUDO=true \
-bash scripts/backup-postgres.sh
-```
-
-The script writes a custom-format `pg_dump`, validates its archive directory,
-encrypts it with the public recipient, removes the plaintext temporary file,
-and uploads the encrypted archive and SHA-256 checksum. AWS credentials must
-come from the host credential chain. Set `AWS_ENDPOINT_URL` when using an
-S3-compatible provider. The backup bucket must have private access and
-versioning or equivalent retention enabled.
-
-The optional Kubernetes job in `deploy/optional/recovery/` runs the same
-script in direct-database mode. Its CronJob is suspended and excluded from
-base and production overlays. Configure a dedicated
-`mali-opd-backup-target` Secret, build/import the backup image, then use one
-manual Job and a restore rehearsal before enabling the schedule. See the
-overlay README for the exact secret keys and commands. The job stages the dump
-and encrypted archive under `/tmp`; keep its 2 GiB limit at least twice the
-measured compressed dump size.
-
-## Back up the remaining platform state
-
-PostgreSQL is only one recovery input. Before declaring a recovery point,
-include all of the following in the same dated backup set:
-
-- Forgejo repository data and its configuration, using a Forgejo-supported
-  backup or a quiesced volume snapshot.
-- Harbor registry blobs and metadata, using a Harbor-supported backup or
-  quiesced volume snapshots. The Argo CD image digest alone is not a registry
-  backup.
-- The GitOps repository and the exact deployed image digest. Do not export
-  Kubernetes Secret values into the backup manifest.
-- Iceberg object storage and catalog state once Phase 5 is deployed.
-- K3s manifests and nonsecret configuration needed to recreate services.
-
-Inspect the actual storage driver and PVC mappings first:
+The daily schedule is a systemd timer at 02:30 Asia/Bangkok. Check its next and
+previous runs with:
 
 ```sh
-sudo -n kubectl get pvc -A
-sudo -n kubectl get pv -o wide
-sudo -n kubectl get application mali-opd -n argocd -o yaml
+systemctl list-timers mali-rustfs-backup.timer
+journalctl -u mali-rustfs-backup.service
 ```
 
-Use the storage provider's consistent snapshot mechanism. For local-path
-volumes, quiesce the owning workload before copying its host path. Do not tar
-live PostgreSQL or Harbor data directories while their processes are writing.
-Upload only encrypted archives and verify the uploaded checksum.
+The timer runs `/usr/local/sbin/mali-rustfs-backup`, which dumps PostgreSQL,
+validates the custom-format archive, encrypts it with the operator's age
+recipient, calculates a SHA-256 checksum, and uploads the encrypted archive
+and checksum to the private `mali-opd-backups` bucket in RustFS. The RustFS
+container has no published ports and is reached over the internal
+`mali-recovery-lab` Docker network at `http://mali-rustfs:9000`. Credentials
+are loaded from `~/.config/mali-rustfs-lab/credentials.env`.
 
-## Restore rehearsal
+To start an additional run manually:
 
-1. Provision a clean K3s environment and restore the pinned manifests and image
-   from Forgejo/Harbor backups.
-2. Restore PostgreSQL into a fresh database. Decrypt the archive on the restore
-   host, verify its checksum, and use `pg_restore --clean --if-exists` only
-   against the explicitly selected empty recovery database.
-3. Apply the matching Prisma migration set and check `prisma migrate status`.
-4. Restore Forgejo, Harbor, and analytics storage/catalog state; verify their
-   image digest and event offsets match the backup manifest.
-5. Start app and database workloads, then check `/v1/health`, Argo CD sync
-   status, saved-session access, and a synthetic consultation over trusted
-   HTTPS from a second device.
-6. Record recovery time and the newest recovered database timestamp without
-   copying note or transcript content into the evidence.
+```sh
+sudo -n systemctl start mali-rustfs-backup.service
+sudo -n systemctl status mali-rustfs-backup.service
+```
 
-## CachyOS recovery lab
+The first scheduled archive passed checksum verification and decryption, then
+restored into a fresh PostgreSQL database in 16 seconds with eight public
+tables. No note or transcript content was included in the verification report.
 
-The systemd timer uploads encrypted PostgreSQL backups to local RustFS every
-day at 02:30 Bangkok time. Check the schedule and latest run with
-`systemctl list-timers mali-rustfs-backup.timer` and
-`journalctl -u mali-rustfs-backup.service`. The first timer archive restored
-into an isolated PostgreSQL database.
+## PostgreSQL restore
 
-Forgejo and Harbor archives are under `mali-opd/platform/`. The Harbor registry
-archive was captured while the service was running, separately from its
-database metadata. Use a coordinated snapshot or quiesce writes when taking
-a matched backup for a full Harbor restore. The lab's application, backup
-volume, and restore identity share the same physical host.
+Choose the matching archive and checksum from the same dated RustFS prefix.
+Retrieve them with the local RustFS credentials, then verify and decrypt them
+on CachyOS into a new isolated database. Do not use `--clean` against the live
+Mali OPD database.
+
+```sh
+sha256sum -c mali-<timestamp>.dump.age.sha256
+age --decrypt --identity /secure/path/to/age-identity.txt \
+  --output mali-<timestamp>.dump mali-<timestamp>.dump.age
+pg_restore --list mali-<timestamp>.dump >/dev/null
+createdb mali_restore_check
+pg_restore --no-owner --no-acl --dbname=mali_restore_check \
+  mali-<timestamp>.dump
+```
+
+After the isolated restore, check the table count and newest recovered
+timestamp. Keep the restored database isolated from the application until the
+operator has verified it.
+
+## Platform archives and remaining restore work
+
+Forgejo and Harbor data are also archived to local RustFS. The existing Forgejo
+application dump and Harbor PostgreSQL metadata dump passed checksum and
+decryption checks. The Harbor registry blob archive passed checksum and
+decryption checks and listed 1,330 entries.
+
+The Harbor metadata dump and registry archive were taken at different times
+while Harbor was live. A coordinated backup and full Harbor restore rehearsal
+are still pending. Quiesce Harbor writes before taking a matched metadata and
+blob archive; verify the restored Harbor image digest before declaring the
+platform recovery test complete. Iceberg data and catalog state also need to
+be added to the same recovery point if the optional analytics stack is
+activated.
+
+The optional Kubernetes backup CronJob in `deploy/optional/recovery/` remains
+suspended and unapplied. The active backup schedule is the CachyOS systemd
+timer; do not switch the live path to the Kubernetes job without adapting it
+to the selected local RustFS network and verifying the full restore path.
