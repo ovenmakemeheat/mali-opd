@@ -1,0 +1,62 @@
+{
+  "rehearsal_id": "20261227T075657Z",
+  "scope": "Coordinated Harbor PostgreSQL metadata and registry PVC backup, followed by an isolated restore rehearsal",
+  "host": "piang-cachyos",
+  "namespace": "harbor",
+  "snapshot": {
+    "method": "Harbor core, jobservice, nginx, portal, registry, and Redis were scaled to zero. The registry PostgreSQL database was dumped while application writers were stopped, PostgreSQL was shut down cleanly, then the registry PVC was archived.",
+    "source_database_version": "18.6",
+    "database_tables_source_and_restore": 49,
+    "database_total_rows_source_and_restore": 1196,
+    "registry_pvc_bytes": 4381551815,
+    "registry_repositories": ["mali-opd/backstage", "mali-opd/mali-opd"],
+    "manifest_revision_links": 51,
+    "content_addressed_blob_files": 280
+  },
+  "backup": {
+    "rustfs_object_prefix": "s3://mali-opd-backups/mali-opd/harbor/coordinated/20261227T075657Z/",
+    "client_encryption": "age",
+    "rustfs_server_side_encryption": "AES256",
+    "database_archive": {
+      "key": "s3://mali-opd-backups/mali-opd/harbor/coordinated/20261227T075657Z/harbor-registry-20261227T075657Z.dump.age",
+      "bytes": 198183,
+      "sha256": "e81b9d8617513ba684e0aa02a0f67d0c0107e132285e37334d626d82cae58bbb",
+      "checksum_sidecar_verified": true
+    },
+    "registry_archive": {
+      "key": "s3://mali-opd-backups/mali-opd/harbor/coordinated/20261227T075657Z/harbor-registry-pv-20261227T075657Z.tar.age",
+      "bytes": 4384865656,
+      "sha256": "15619ba541272fb5e0ef7994cef483edf3edd730a8bb023852746251363df250",
+      "checksum_sidecar_verified": true
+    }
+  },
+  "restore": {
+    "postgresql_target": "Isolated local PostgreSQL 18 container with no network; all 49 tables and 1,196 rows matched the source.",
+    "registry_target": "Isolated local Harbor registry v2 container, read-only, with no published host port.",
+    "registry_tree_rsync_differences": 0,
+    "blob_digests_checked": 280,
+    "blob_digest_mismatches": 0,
+    "registry_api": {
+      "v2": 200,
+      "catalog": 200,
+      "repositories": ["mali-opd/backstage", "mali-opd/mali-opd"],
+      "manifest_by_digest": 200,
+      "config_blob_head": 200
+    },
+    "temporary_restore_containers_and_volume_removed": true
+  },
+  "live_after_restore": {
+    "deployments_ready": "5/5",
+    "statefulsets_ready": "2/2",
+    "app_https": 200,
+    "health_https": 200,
+    "unauthenticated_harbor_v2_https": 401,
+    "k3s_disk_pressure": false,
+    "free_disk_gib": 37
+  },
+  "notes": [
+    "Registry API verification used a manifest digest because the stored repositories have no tag links.",
+    "RustFS shares the CachyOS host with K3s; this rehearsal does not provide recovery from host loss.",
+    "A combined restore of the app database, Forgejo configuration, and Iceberg catalog/storage remains untested."
+  ]
+}
