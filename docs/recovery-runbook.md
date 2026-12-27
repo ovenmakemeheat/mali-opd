@@ -23,7 +23,9 @@ recipient, calculates a SHA-256 checksum, and uploads the encrypted archive
 and checksum to the private `mali-opd-backups` bucket in RustFS. The RustFS
 container has no published ports and is reached over the internal
 `mali-recovery-lab` Docker network at `http://mali-rustfs:9000`. Credentials
-are loaded from `~/.config/mali-rustfs-lab/credentials.env`.
+and the public age recipient are loaded from root-owned files under
+`/etc/mali-rustfs-lab/`; the private age identity remains under the operator's
+user configuration directory.
 
 To start an additional run manually:
 
@@ -57,20 +59,45 @@ After the isolated restore, check the table count and newest recovered
 timestamp. Keep the restored database isolated from the application until the
 operator has verified it.
 
-## Platform archives and remaining restore work
+## Full-platform restore evidence
 
-Forgejo and Harbor data are also archived to local RustFS. The existing Forgejo
-application dump and Harbor PostgreSQL metadata dump passed checksum and
-decryption checks. The Harbor registry blob archive passed checksum and
-decryption checks and listed 1,330 entries.
+The December 27, 2026, full-platform rehearsal is recorded in
+`docs/recovery-evidence/full-platform-20261227T083441Z.json`. Its app database,
+Forgejo, and Iceberg objects are under:
 
-The Harbor metadata dump and registry archive were taken at different times
-while Harbor was live. A coordinated backup and full Harbor restore rehearsal
-are still pending. Quiesce Harbor writes before taking a matched metadata and
-blob archive; verify the restored Harbor image digest before declaring the
-platform recovery test complete. Iceberg data and catalog state also need to
-be added to the same recovery point if the optional analytics stack is
-activated.
+```text
+s3://mali-opd-backups/mali-opd/platform/full/20261227T083441Z/
+```
+
+Each object has a matching `.sha256` sidecar. Download the encrypted object and
+its sidecar together, verify the ciphertext checksum first, then decrypt with
+the local age identity. Never copy the private identity into the repository.
+The app database is a PostgreSQL custom-format dump. The Forgejo archive
+contains the complete data PVC. The Iceberg archive contains the SQLite
+catalog files and a copy of the `mali-opd-warehouse` bucket. Restore each
+component into isolated targets and verify database table/session counts,
+Forgejo SQLite integrity and repository presence, Iceberg namespace/table
+listing, and a Trino read against the restored warehouse.
+
+The isolated rehearsal restored eight app database tables with two
+consultation sessions; Forgejo 17.0.4 with one repository and two users; and an
+Iceberg catalog exposing two tables. All 15 warehouse objects (45,373 bytes)
+matched their source SHA-256 manifest, and Trino read 100 note event rows and
+one daily rollup. Forgejo requires sign-in, so its login page returned HTTP
+200 while the private API remained protected.
+
+Harbor's coordinated PostgreSQL metadata and registry PVC restore is recorded
+separately in
+`docs/recovery-evidence/harbor-20261227T075657Z.json`. It restored all 49
+tables and 1,196 rows; the 280 registry blob digests matched and the restored
+registry API checks passed. That Harbor checkpoint is earlier than the other
+full-platform component snapshots, so the rehearsal proves each component can
+be recovered but does not provide a globally atomic cross-service point.
+
+The 02:30 Asia/Bangkok timer remains PostgreSQL-only. Forgejo, Harbor, and
+Iceberg snapshots are operator-triggered and are not yet on a recurring
+schedule. RustFS and the restore target remain on CachyOS with the app, so host
+loss still requires another failure domain.
 
 The optional Kubernetes backup CronJob in `deploy/optional/recovery/` remains
 suspended and unapplied. The active backup schedule is the CachyOS systemd
