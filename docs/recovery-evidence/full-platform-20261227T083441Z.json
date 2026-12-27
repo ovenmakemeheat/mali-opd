@@ -1,0 +1,67 @@
+{
+  "rehearsal_id": "20261227T083441Z",
+  "scope": "Isolated full-platform restore rehearsal for the Mali OPD database, Forgejo, Iceberg catalog and warehouse, with the coordinated Harbor restore evidence referenced from an earlier same-day checkpoint.",
+  "host": "piang-cachyos",
+  "backup_prefix": "s3://mali-opd-backups/mali-opd/platform/full/20261227T083441Z/",
+  "encryption": {
+    "client": "age",
+    "rustfs_server_side_encryption": "AES256",
+    "readback_checksum_sidecars_verified": true,
+    "decryption_and_plaintext_comparison_passed": true
+  },
+  "components": {
+    "application_postgresql": {
+      "object": "mali.dump.age",
+      "ciphertext_bytes": 19456,
+      "ciphertext_sha256": "1be037ea5fee1c2e4efa4ddb52a6cf06251bf2f133d4fb965256115b34c49048",
+      "restore_target": "PostgreSQL 18 container on Docker network none; no published port",
+      "public_tables_source_and_restore": 8,
+      "consultation_sessions_source_and_restore": 2,
+      "patients_source_and_restore": 2,
+      "analytics_outbox_rows_source_and_restore": 0
+    },
+    "forgejo": {
+      "object": "forgejo-data.tar.gz.age",
+      "ciphertext_bytes": 9645080,
+      "ciphertext_sha256": "8c2ffbc570a89aab520caf754b36c81a55c37195f069c0fb94f35e4ab90ccc17",
+      "snapshot_method": "Forgejo deployment scaled to zero, then its complete PVC filesystem was archived; deployment returned to 1/1 ready.",
+      "restore_target": "Forgejo 17.0.4 rootless container on the internal restore network; no published port",
+      "sqlite_integrity": "ok",
+      "repository_rows": 1,
+      "user_rows": 2,
+      "login_endpoint_http": 200,
+      "sign_in_required_policy_preserved": true
+    },
+    "iceberg": {
+      "object": "iceberg-platform.tar.gz.age",
+      "ciphertext_bytes": 577801,
+      "ciphertext_sha256": "6bb34444f6967394a3c0f0463053e43e2dcd3f1b109ce32cbe0837006795dbc8",
+      "contents": "SQLite REST catalog files and a full copy of the mali-opd-warehouse bucket",
+      "restore_target": "A separate RustFS container, Iceberg REST catalog, and Trino on the internal restore network; no published ports",
+      "warehouse_object_count": 15,
+      "warehouse_total_bytes": 45373,
+      "warehouse_source_and_restore_sha256_manifests_match": true,
+      "catalog_namespaces": 1,
+      "catalog_tables": 2,
+      "trino_note_events_rows": 100,
+      "trino_daily_rollup_rows": 1
+    },
+    "harbor": {
+      "evidence_manifest": "harbor-20261227T075657Z.json",
+      "note": "The coordinated Harbor metadata and registry restore passed earlier on the same day. Its checkpoint predates this application, Forgejo, and Iceberg snapshot."
+    }
+  },
+  "live_after_rehearsal": {
+    "mali_opd_deployment": "1/1 ready",
+    "postgres_statefulset": "1/1 ready",
+    "forgejo_deployment": "1/1 ready",
+    "harbor_restore_evidence": "5/5 deployments and 2/2 statefulsets ready",
+    "k3s_node": "Ready",
+    "free_disk_gib_rounded": 37
+  },
+  "limitations": [
+    "Component backups were restored successfully but do not represent a globally atomic cross-service recovery point; Harbor uses its earlier same-day coordinated checkpoint.",
+    "The 02:30 Asia/Bangkok systemd timer backs up PostgreSQL only. Forgejo, Harbor, and Iceberg full-platform snapshots remain operator-triggered.",
+    "RustFS, K3s, and the restore target share the CachyOS host, so this setup does not cover host loss."
+  ]
+}

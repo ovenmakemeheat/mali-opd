@@ -98,7 +98,8 @@ function checklistScore(
 function hallucinationScore(
 	shouldNotContain: EvalExpectedOutcome["shouldNotContain"],
 	symptoms: Symptom[],
-	differentials: DifferentialDiagnosis[]
+	differentials: DifferentialDiagnosis[],
+	clinicalFacts: ClinicalFact[]
 ): number {
 	if (!shouldNotContain) {
 		return 1;
@@ -114,6 +115,18 @@ function hallucinationScore(
 	for (const d of shouldNotContain.differentials ?? []) {
 		checks++;
 		if (differentials.some((dx) => fuzzyMatch(d, dx.diagnosis))) {
+			violations++;
+		}
+	}
+	for (const fact of shouldNotContain.clinicalFacts ?? []) {
+		checks++;
+		if (
+			clinicalFacts.some(
+				(actual) =>
+					fuzzyMatch(fact.key, actual.key) &&
+					(!fact.valueContains || fuzzyMatch(fact.valueContains, actual.value))
+			)
+		) {
 			violations++;
 		}
 	}
@@ -158,7 +171,8 @@ export function computeScores(
 	const noHallucination = hallucinationScore(
 		expected.shouldNotContain,
 		actual.symptoms,
-		actual.differentials
+		actual.differentials,
+		actual.clinicalFacts
 	);
 
 	const overallScore =

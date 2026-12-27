@@ -24,6 +24,7 @@ import {
 	refineTranscriptWithLLM,
 } from "./llm";
 import { normalizeDoctorNotes } from "./note-utils";
+import type { TraceContext } from "./telemetry";
 
 // ─── Helpers ────────────────────────────────────────────────────────
 
@@ -423,12 +424,13 @@ const transcriptionQueues = new Map<string, Promise<unknown>>();
 
 export function processTranscription(
 	userId: string,
-	input: TranscriptionInput
+	input: TranscriptionInput,
+	traceContext?: TraceContext
 ): Promise<AIResponse | null> {
 	const prev = transcriptionQueues.get(input.sessionId) ?? Promise.resolve();
 	const run = prev.then(
-		() => processTranscriptionUnqueued(userId, input),
-		() => processTranscriptionUnqueued(userId, input)
+		() => processTranscriptionUnqueued(userId, input, traceContext),
+		() => processTranscriptionUnqueued(userId, input, traceContext)
 	);
 	transcriptionQueues.set(
 		input.sessionId,
@@ -439,7 +441,8 @@ export function processTranscription(
 
 async function processTranscriptionUnqueued(
 	userId: string,
-	input: TranscriptionInput
+	input: TranscriptionInput,
+	traceContext?: TraceContext
 ): Promise<AIResponse | null> {
 	const session = await prisma.consultationSession.findFirst({
 		where: { id: input.sessionId, userId },
@@ -475,7 +478,8 @@ async function processTranscriptionUnqueued(
 		transcriptText,
 		evidence.id,
 		(input.llmLanguage ?? "th") as "th" | "en",
-		state.patient
+		state.patient,
+		{ traceContext }
 	);
 
 	// Ingest LLM output into knowledge base
@@ -594,13 +598,32 @@ export async function saveDoctorNotes(
 	notes: DoctorNote[]
 ): Promise<DoctorNote[] | null> {
 	const clean = normalizeDoctorNotes(notes);
-	// Scope the write to the owner: updateMany returns count 0 (not a throw)
-	// when the session belongs to another user, so we can 404 without leaking.
-	const { count } = await prisma.consultationSession.updateMany({
-		where: { id: sessionId, userId },
-		data: { doctorNotes: clean },
+	// Persist the note and, when analytics is enabled, its allowlisted aggregate
+	// event atomically. The outbox excludes note text and patient/user IDs.
+	const saved = await prisma.$transaction(async (tx) => {
+		const { count } = await tx.consultationSession.updateMany({
+			where: { id: sessionId, userId },
+			data: { doctorNotes: clean },
+		});
+		if (count === 0) {
+			return false;
+		}
+		if (process.env.ANALYTICS_OUTBOX_ENABLED === "true") {
+			await tx.analyticsOutboxEvent.create({
+				data: {
+					eventType: "consultation.note_saved",
+					schemaVersion: 1,
+					payload: {
+						noteCount: clean.length,
+						populatedNoteCount: clean.filter((note) => note.content.trim())
+							.length,
+					},
+				},
+			});
+		}
+		return true;
 	});
-	if (count === 0) {
+	if (!saved) {
 		return null;
 	}
 	return clean;

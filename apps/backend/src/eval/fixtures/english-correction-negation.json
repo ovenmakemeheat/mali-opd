@@ -1,0 +1,49 @@
+{
+  "id": "english-correction-negation",
+  "name": "English - Corrected location and explicit negation",
+  "description": "Synthetic two-step case checking that an explicit correction replaces the earlier location and a denied symptom is not added.",
+  "language": "en",
+  "patient": {
+    "name": "Synthetic Eval Patient",
+    "age": 34,
+    "gender": "male",
+    "history": []
+  },
+  "steps": [
+    {
+      "id": "step-1",
+      "label": "Initial symptom and negation",
+      "transcript": "Patient: I have lower left abdominal pain since yesterday. I do not have a fever.",
+      "expectedAfterStep": {
+        "symptoms": [{ "name": "abdominal pain" }],
+        "clinicalFacts": [{ "key": "location", "valueContains": "left" }],
+        "checklistAnswered": [],
+        "shouldNotContain": { "symptoms": ["fever"] }
+      }
+    },
+    {
+      "id": "step-2",
+      "label": "Corrected location",
+      "transcript": "Patient: I need to correct that. The pain is in my lower right abdomen, not the left. I still do not have a fever.",
+      "expectedAfterStep": {
+        "symptoms": [{ "name": "abdominal pain" }],
+        "clinicalFacts": [{ "key": "location", "valueContains": "right" }],
+        "checklistAnswered": [],
+        "shouldNotContain": {
+          "clinicalFacts": [{ "key": "location", "valueContains": "left" }],
+          "symptoms": ["fever"]
+        }
+      }
+    }
+  ],
+  "expectedOutcome": {
+    "symptoms": [{ "name": "abdominal pain" }],
+    "differentials": [],
+    "clinicalFacts": [{ "key": "location", "valueContains": "right" }],
+    "checklistAnswered": [],
+    "shouldNotContain": {
+      "clinicalFacts": [{ "key": "location", "valueContains": "left" }],
+      "symptoms": ["fever"]
+    }
+  }
+}

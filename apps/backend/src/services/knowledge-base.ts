@@ -143,12 +143,22 @@ export function ingestIntoKnowledgeBase(
 		}
 	}
 
-	// Merge clinical facts by key (keep highest confidence)
+	const isExplicitCorrection =
+		/\b(correct(?:ion)?|actually|instead|not the|rather than)\b/i.test(
+			evidence.text
+		) || /ขอแก้ไข|แก้ไข|ที่ถูกต้อง|ไม่ใช่/.test(evidence.text);
+
+	// Keep the highest-confidence repeated value, but honor a later explicit
+	// correction even when the model assigns it lower confidence.
 	for (const fact of clinicalFacts) {
 		const idx = kb.clinicalFacts.findIndex((f) => f.key === fact.key);
 		if (idx >= 0) {
 			const existing = kb.clinicalFacts[idx];
-			if (existing && fact.confidence >= existing.confidence) {
+			if (
+				existing &&
+				(fact.confidence >= existing.confidence ||
+					(isExplicitCorrection && fact.value !== existing.value))
+			) {
 				kb.clinicalFacts[idx] = fact;
 			}
 		} else {

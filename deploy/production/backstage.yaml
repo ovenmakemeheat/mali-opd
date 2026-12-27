@@ -1,0 +1,164 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backstage
+data:
+  BACKSTAGE_PUBLIC_URL: https://piang-cachyos.tailead846.ts.net/backstage
+  BACKSTAGE_PUBLIC_ORIGIN: https://piang-cachyos.tailead846.ts.net
+  POSTGRES_HOST: postgres.mali-opd.svc.cluster.local
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: mali
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backstage
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backstage
+  template:
+    metadata:
+      labels:
+        app: backstage
+    spec:
+      imagePullSecrets:
+        - name: harbor-pull
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: backstage
+          image: backstage:phase1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 7007
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          envFrom:
+            - configMapRef:
+                name: backstage
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mali-opd
+                  key: POSTGRES_PASSWORD
+            - name: BACKSTAGE_BACKEND_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: backstage-auth
+                  key: BACKSTAGE_BACKEND_SECRET
+          startupProbe:
+            tcpSocket:
+              port: http
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 150m
+              memory: 384Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backstage
+spec:
+  selector:
+    app: backstage
+  ports:
+    - name: http
+      port: 7007
+      targetPort: http
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: backstage-strip-prefix
+spec:
+  stripPrefix:
+    prefixes:
+      - /backstage
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: backstage
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: mali-opd-backstage-strip-prefix@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: mali-opd-tls
+  rules:
+    - host: piang-cachyos.tailead846.ts.net
+      http:
+        paths:
+          - path: /backstage
+            pathType: Prefix
+            backend:
+              service:
+                name: backstage
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backstage-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: backstage
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - protocol: TCP
+          port: 5432

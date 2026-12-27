@@ -1,0 +1,142 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mali-observability-config
+data:
+  otel-collector.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+    processors:
+      memory_limiter:
+        check_interval: 5s
+        limit_percentage: 75
+        spike_limit_percentage: 15
+      batch:
+        timeout: 5s
+        send_batch_size: 512
+    exporters:
+      otlp/tempo:
+        endpoint: tempo:4317
+        tls:
+          insecure: true
+      prometheus:
+        endpoint: 0.0.0.0:8889
+        namespace: mali_opd_otel
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
+    service:
+      extensions: [health_check]
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [otlp/tempo]
+        metrics:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [prometheus]
+  prometheus.yaml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+    rule_files:
+      - /etc/prometheus/alerts.yaml
+    scrape_configs:
+      - job_name: mali-opd
+        metrics_path: /v1/metrics
+        static_configs:
+          - targets: [mali-opd.mali-opd.svc.cluster.local:8000]
+        authorization:
+          type: Bearer
+          credentials_file: /etc/prometheus/secrets/metrics/metrics-token
+      - job_name: otel-collector
+        static_configs:
+          - targets: [otel-collector:8889]
+  prometheus-alerts.yaml: |
+    groups:
+      - name: mali-opd
+        rules:
+          - alert: MaliOpdUnreachable
+            expr: up{job="mali-opd"} == 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: Mali OPD API metrics endpoint is unreachable
+          - alert: MaliOpdHttp5xxRate
+            expr: >-
+              sum(rate(mali_opd_http_request_duration_seconds_count{status_class="5xx"}[5m]))
+              /
+              clamp_min(sum(rate(mali_opd_http_request_duration_seconds_count[5m])), 1)
+              > 0.05
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: Mali OPD HTTP 5xx rate is above five percent
+          - alert: MaliOpdInferenceFallback
+            expr: increase(mali_opd_llm_attempts_total{result="fallback"}[5m]) > 0
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: Mali OPD extraction used its fallback recently
+  grafana-datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        uid: prometheus
+        access: proxy
+        url: http://prometheus:9090
+        isDefault: true
+      - name: Tempo
+        type: tempo
+        uid: tempo
+        access: proxy
+        url: http://tempo:3200
+        editable: false
+        jsonData:
+          serviceMap:
+            datasourceUid: prometheus
+  grafana-dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: mali-opd
+        orgId: 1
+        folder: Mali OPD
+        type: file
+        disableDeletion: true
+        editable: false
+        options:
+          path: /etc/grafana/dashboards
+  tempo.yaml: |
+    server:
+      http_listen_port: 3200
+    distributor:
+      receivers:
+        otlp:
+          protocols:
+            grpc:
+              endpoint: 0.0.0.0:4317
+    storage:
+      trace:
+        backend: local
+        wal:
+          path: /var/tempo/wal
+        local:
+          path: /var/tempo/blocks
+    backend_scheduler:
+      provider:
+        compaction:
+          compaction:
+            block_retention: 24h
+    backend_worker:
+      compaction:
+        block_retention: 24h

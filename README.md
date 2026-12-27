@@ -1,5 +1,7 @@
 # mali-opd
 
+See the [self-hosted implementation plan](docs/self-hosted-implementation-plan.md) for the deployment roadmap and acceptance checks.
+
 This project was created with [Better-T-Stack](https://github.com/AmanVarshney01/create-better-t-stack), a modern TypeScript stack that combines Next.js, and more.
 
 ## Features

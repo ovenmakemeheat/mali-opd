@@ -1,0 +1,39 @@
+name: quality, security, and release image
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - deploy/production/**
+  workflow_dispatch:
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: mali-opd
+    steps:
+      - name: Check out source
+        uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Run lint, types, tests, builds, and backend smoke check
+        run: bash scripts/ci-quality.sh
+        env:
+          CI_WEB_ORIGIN: https://localhost
+      - name: Scan source and deployment manifests, then generate source SBOM
+        run: bash scripts/ci-scan.sh
+      - name: Build and scan release image, then generate image SBOM
+        run: bash scripts/ci-image.sh
+        env:
+          APP_ORIGIN: https://piang-cachyos.tailead846.ts.net
+          CI_IMAGE_TAG: mali-opd:ci
+          CI_BACKSTAGE_IMAGE_TAG: backstage:ci
+          CI_COMMIT_SHA: ${{ github.sha }}
+      - name: Publish image and attach source and image SBOMs
+        run: bash scripts/ci-publish-image.sh
+        env:
+          CI_COMMIT_SHA: ${{ github.sha }}
+          CI_IMAGE_TAG: mali-opd:ci
+          CI_BACKSTAGE_IMAGE_TAG: backstage:ci
+          HARBOR_REGISTRY: ${{ vars.HARBOR_REGISTRY }}
+          HARBOR_PROJECT: mali-opd
+          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
+          HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}

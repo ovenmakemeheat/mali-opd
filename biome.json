@@ -8,7 +8,9 @@
   "files": {
     "ignoreUnknown": false,
     "includes": [
+      "!artifacts",
       "!**/.next",
+      "!**/.ci-artifacts",
       "!**/dist",
       "!**/.turbo",
       "!**/dev-dist",
@@ -26,6 +28,7 @@
       "!**/.source",
       "!**/convex/_generated",
       "!apps/backend/api",
+      "!platform/backstage",
       "!**/public"
     ]
   },

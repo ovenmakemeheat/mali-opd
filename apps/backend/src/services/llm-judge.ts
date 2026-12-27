@@ -1,17 +1,46 @@
+import { env } from "@mali-opd/env/backend";
 import type { EvalResult, EvalTestCase, LlmJudgeResult } from "../eval/types";
 import {
 	buildJudgeSystemPrompt,
 	buildJudgeUserPrompt,
 	parseJudgeResponse,
 } from "../prompts";
-import { client, MODEL } from "./llm-client";
+import { client } from "./llm-client";
+
+function gradeFromScores(scores: {
+	clinicalAccuracy: number;
+	completeness: number;
+	relevance: number;
+}): LlmJudgeResult["overallGrade"] {
+	const mean =
+		(scores.clinicalAccuracy + scores.completeness + scores.relevance) / 3;
+	if (mean >= 4.5) {
+		return "A";
+	}
+	if (mean >= 4) {
+		return "B";
+	}
+	if (mean >= 3) {
+		return "C";
+	}
+	if (mean >= 2) {
+		return "D";
+	}
+	return "F";
+}
 
 export async function evaluateWithLlmJudge(
 	testCase: EvalTestCase,
 	result: EvalResult
 ): Promise<LlmJudgeResult> {
+	if (new URL(env.LLM_BASE_URL).origin !== "https://openrouter.ai") {
+		throw new Error("Synthetic qualitative evaluation requires OpenRouter");
+	}
+	const judgeModel = env.EVAL_JUDGE_MODEL;
 	const response = await client.chat.completions.create({
-		model: MODEL,
+		model: judgeModel,
+		temperature: 0,
+		max_tokens: 600,
 		response_format: { type: "json_object" },
 		messages: [
 			{ role: "system", content: buildJudgeSystemPrompt() },
@@ -24,13 +53,16 @@ export async function evaluateWithLlmJudge(
 	try {
 		const parsed = parseJudgeResponse(raw);
 		return {
-			model: MODEL,
+			model: judgeModel,
 			...parsed,
+			parseSuccess: true,
+			overallGrade: gradeFromScores(parsed),
 		};
 	} catch {
 		return {
-			model: MODEL,
+			model: judgeModel,
 			overallGrade: "F",
+			parseSuccess: false,
 			clinicalAccuracy: 0,
 			completeness: 0,
 			relevance: 0,

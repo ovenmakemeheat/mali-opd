@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mali-opd
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://piang-cachyos.tailead846.ts.net:30444/ovenmakemeheat/mali-opd.git
+    targetRevision: main
+    path: deploy/production
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mali-opd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ApplyOutOfSyncOnly=true

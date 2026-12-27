@@ -1,0 +1,33 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+  - backstage.yaml
+  - observability/config.yaml
+  - observability/grafana-dashboard.yaml
+  - observability/stack.yaml
+patches:
+  - path: backstage-replicas.yaml
+  - path: observability/app-otel-patch.yaml
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: mali-opd
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: mali-opd
+      spec:
+        template:
+          spec:
+            imagePullSecrets:
+              - name: harbor-pull
+images:
+  - name: mali-opd
+    newName: piang-cachyos.tailead846.ts.net:30443/mali-opd/mali-opd
+    digest: sha256:f9362f7b0ef9be4718e106cee5d3be78c9213703fb9a760f9ce79eca9d50ff6e
+  - name: backstage
+    newName: piang-cachyos.tailead846.ts.net:30443/mali-opd/backstage
+    digest: sha256:66e4ddeadda798ea6469da5e45565e2494c26714e8757426f578cf6da72725d9

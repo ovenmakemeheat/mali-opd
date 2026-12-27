@@ -1,16 +1,19 @@
 #!/usr/bin/env bun
 
 interface OutboxEvent {
+	createdAt: string;
 	eventId: string;
-	eventType: "consultation.note.saved";
-	occurredAt: string;
-	noteCount: number;
+	eventType: "consultation.note_saved";
+	payload: {
+		noteCount: number;
+		populatedNoteCount: number;
+	};
 }
 
 interface DailyRollup {
 	eventDay: string;
-	uniqueEventCount: number;
 	totalNoteCount: number;
+	uniqueEventCount: number;
 }
 
 const EVENT_COUNT = 5_000;
@@ -20,12 +23,13 @@ function generateSyntheticBatch(count: number): OutboxEvent[] {
 	const baseTime = Date.parse("2026-12-25T00:00:00.000Z");
 	for (let i = 0; i < count; i += 1) {
 		const dayOffset = i % 5;
-		const occurredAt = new Date(baseTime + dayOffset * 86_400_000).toISOString();
+		const createdAt = new Date(baseTime + dayOffset * 86_400_000).toISOString();
+		const noteCount = (i % 3) + 1;
 		events.push({
+			createdAt,
 			eventId: `evt-synthetic-${String(i).padStart(6, "0")}`,
-			eventType: "consultation.note.saved",
-			occurredAt,
-			noteCount: (i % 3) + 1,
+			eventType: "consultation.note_saved",
+			payload: { noteCount, populatedNoteCount: noteCount },
 		});
 	}
 	return events;
@@ -33,7 +37,7 @@ function generateSyntheticBatch(count: number): OutboxEvent[] {
 
 function ingestWithDeduplication(
 	store: Map<string, OutboxEvent>,
-	batch: OutboxEvent[],
+	batch: OutboxEvent[]
 ): number {
 	let inserted = 0;
 	for (const event of batch) {
@@ -48,21 +52,21 @@ function ingestWithDeduplication(
 function computeDailyRollups(store: Map<string, OutboxEvent>): DailyRollup[] {
 	const byDay = new Map<string, DailyRollup>();
 	for (const event of store.values()) {
-		const eventDay = event.occurredAt.slice(0, 10);
+		const eventDay = event.createdAt.slice(0, 10);
 		const existing = byDay.get(eventDay);
 		if (existing) {
 			existing.uniqueEventCount += 1;
-			existing.totalNoteCount += event.noteCount;
+			existing.totalNoteCount += event.payload.noteCount;
 		} else {
 			byDay.set(eventDay, {
 				eventDay,
 				uniqueEventCount: 1,
-				totalNoteCount: event.noteCount,
+				totalNoteCount: event.payload.noteCount,
 			});
 		}
 	}
 	return [...byDay.values()].sort((a, b) =>
-		a.eventDay.localeCompare(b.eventDay),
+		a.eventDay.localeCompare(b.eventDay)
 	);
 }
 
@@ -98,6 +102,6 @@ process.stdout.write(
 			dailyRollups: replayRollups,
 		},
 		null,
-		2,
-	)}\n`,
+		2
+	)}\n`
 );

@@ -17,9 +17,9 @@ spec:
       enableServiceLinks: false
       containers:
         - name: vllm
-          image: vllm/vllm-openai:v0.7.3
+          image: vllm/vllm-openai-cpu:v0.17.0-x86_64
+          imagePullPolicy: IfNotPresent
           args:
-            - --model
             - HuggingFaceTB/SmolLM2-135M-Instruct
             - --served-model-name
             - smollm2-135m-instruct
@@ -28,9 +28,14 @@ spec:
             - --port
             - "8000"
             - --max-model-len
-            - "2048"
+            - "512"
+            - --max-num-seqs
+            - "1"
             - --dtype
-            - float16
+            - float32
+          env:
+            - name: VLLM_CPU_KVCACHE_SPACE
+              value: "1"
           ports:
             - containerPort: 8000
               name: http

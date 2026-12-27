@@ -15,7 +15,7 @@ import { evaluateWithLlmJudge } from "../services/llm-judge";
 
 export const evalRouter = new OpenAPIHono();
 
-const FIXTURES_DIR = join(import.meta.dir, "../eval/fixtures");
+const FIXTURES_DIR = join(import.meta.dirname, "../eval/fixtures");
 
 // Cache loaded test cases
 let testCaseCache: EvalTestCase[] | null = null;
@@ -61,7 +61,27 @@ evalRouter.post("/run/:testCaseId", async (c) => {
 		return c.json({ error: "Test case not found" }, 404);
 	}
 	try {
-		const result = await runTestCase(tc);
+		const result = await runTestCase(tc, {
+			persist: c.req.query("persist") !== "false",
+		});
+		const memory = process.memoryUsage();
+		c.header("Cache-Control", "no-store");
+		c.header("X-Mali-Eval-Heap-Used-Bytes", String(memory.heapUsed));
+		c.header("X-Mali-Eval-Rss-Bytes", String(memory.rss));
+		c.header("X-Mali-Eval-Overall-Score", String(result.scores.overallScore));
+		c.header(
+			"X-Mali-Eval-Retry-Attempts",
+			String(
+				result.steps.reduce(
+					(sum, step) => sum + Math.max(0, step.attemptCount - 1),
+					0
+				)
+			)
+		);
+		c.header(
+			"X-Mali-Eval-Fallback-Steps",
+			String(result.steps.filter((step) => step.fallbackUsed).length)
+		);
 		return c.json(result);
 	} catch (err) {
 		console.error("[eval] Run failed:", err);
@@ -104,6 +124,23 @@ evalRouter.post("/run-step", async (c) => {
 		console.error("[eval] Step failed:", err);
 		return c.json({ error: "Step execution failed" }, 500);
 	}
+});
+
+// Deterministic no-network check for the configured two retries and fallback.
+evalRouter.post("/timeout-probe", async (c) => {
+	const result = await runSingleStep({
+		transcript: "Synthetic evaluation timeout probe.",
+		language: "en",
+		simulateTimeoutAttempts: 3,
+	});
+	const passed =
+		result.stepResult.attemptCount === 3 && result.stepResult.fallbackUsed;
+	return c.json({
+		passed,
+		expectedAttempts: 3,
+		actualAttempts: result.stepResult.attemptCount,
+		fallbackUsed: result.stepResult.fallbackUsed,
+	});
 });
 
 // ─── Run LLM judge ──────────────────────────────────────────────────

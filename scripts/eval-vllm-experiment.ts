@@ -1,18 +1,17 @@
 #!/usr/bin/env bun
 
 interface SyntheticCase {
+	expectedKeywords: string[];
 	id: string;
 	language: "th" | "en";
 	transcript: string;
-	expectedKeywords: string[];
 }
 
 const CASES: SyntheticCase[] = [
 	{
 		id: "th-cough-no-fever",
 		language: "th",
-		transcript:
-			"คนไข้มีอาการไอแห้งมา 3 วัน ไม่มีไข้ ไม่มีอาการหอบเหนื่อย",
+		transcript: "คนไข้มีอาการไอแห้งมา 3 วัน ไม่มีไข้ ไม่มีอาการหอบเหนื่อย",
 		expectedKeywords: ["ไอ", "ไข้"],
 	},
 	{
@@ -55,7 +54,7 @@ async function runCase(testCase: SyntheticCase) {
 	};
 	const content = payload.choices?.[0]?.message?.content ?? "";
 	const matched = testCase.expectedKeywords.filter((kw) =>
-		content.toLowerCase().includes(kw.toLowerCase()),
+		content.toLowerCase().includes(kw.toLowerCase())
 	);
 	return {
 		id: testCase.id,
@@ -66,14 +65,16 @@ async function runCase(testCase: SyntheticCase) {
 	};
 }
 
+type CaseResult = Awaited<ReturnType<typeof runCase>>;
+
 if (process.argv.includes("--list")) {
 	process.stdout.write(
-		`${JSON.stringify({ model, baseUrl, cases: CASES.map((c) => c.id) }, null, 2)}\n`,
+		`${JSON.stringify({ model, baseUrl, cases: CASES.map((c) => c.id) }, null, 2)}\n`
 	);
 	process.exit(0);
 }
 
-const results = [];
+const results: CaseResult[] = [];
 for (const testCase of CASES) {
 	results.push(await runCase(testCase));
 }

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mali-opd.internal/schemas/outbox-event-v1.json",
+  "title": "Mali OPD allowlisted analytics event v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "eventType", "schemaVersion", "createdAt", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "minLength": 1 },
+    "eventType": { "const": "consultation.note_saved" },
+    "schemaVersion": { "const": 1 },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["noteCount", "populatedNoteCount"],
+      "properties": {
+        "noteCount": { "type": "integer", "minimum": 0 },
+        "populatedNoteCount": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

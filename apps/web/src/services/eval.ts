@@ -33,6 +33,7 @@ export interface EvalExpectedOutcome {
 		minConfidence?: number;
 	}>;
 	shouldNotContain?: {
+		clinicalFacts?: Array<{ key: string; valueContains?: string }>;
 		differentials?: string[];
 		symptoms?: string[];
 	};
@@ -56,7 +57,9 @@ export interface EvalScores {
 }
 
 export interface EvalStepResult {
+	attemptCount: number;
 	durationMs: number;
+	fallbackUsed: boolean;
 	inputText: string;
 	kbSnapshotAfter: {
 		differentialCount: number;
@@ -76,11 +79,13 @@ export interface LlmJudgeResult {
 	concerns: string[];
 	model: string;
 	overallGrade: "A" | "B" | "C" | "D" | "F";
+	parseSuccess: boolean;
 	reasoning: string;
 	relevance: number;
 }
 
 export interface EvalResult {
+	datasetVersion: string;
 	durationMs: number;
 	finalState: {
 		checklist: unknown[];
@@ -91,8 +96,10 @@ export interface EvalResult {
 	id: string;
 	llmJudge?: LlmJudgeResult;
 	model: string;
+	promptVersion: string;
 	runAt: string;
 	scores: EvalScores;
+	sourceRevision: string;
 	steps: EvalStepResult[];
 	testCaseId: string;
 	testCaseName?: string;

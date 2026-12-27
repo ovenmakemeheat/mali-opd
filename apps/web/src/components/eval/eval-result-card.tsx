@@ -40,7 +40,11 @@ export function EvalResultCard({
 					</div>
 					<p className="mt-0.5 text-muted-foreground text-xs">
 						{new Date(result.runAt).toLocaleString()} &middot;{" "}
-						{result.steps.length} steps
+						{result.steps.length} steps &middot; dataset {result.datasetVersion}{" "}
+						&middot; prompt {result.promptVersion} &middot; revision{" "}
+						<span className="font-mono">
+							{result.sourceRevision.slice(0, 12)}
+						</span>
 					</p>
 				</div>
 				<div className="ml-4 flex items-center gap-3">
@@ -144,6 +148,14 @@ function StepDetail({
 					</span>
 				</div>
 				<div className="flex items-center gap-2">
+					<span className="text-muted-foreground text-[10px] tabular-nums">
+						{step.attemptCount} attempt{step.attemptCount === 1 ? "" : "s"}
+					</span>
+					{step.fallbackUsed && (
+						<span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+							Fallback used
+						</span>
+					)}
 					<span className="font-mono text-muted-foreground tabular-nums">
 						{step.durationMs}ms
 					</span>

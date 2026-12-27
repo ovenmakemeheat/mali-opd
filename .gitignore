@@ -7,6 +7,9 @@ node_modules
 dist
 build
 *.tsbuildinfo
+.ci-artifacts/
+artifacts/incident-assistant/
+artifacts/phase3-evaluation/
 
 # Environment variables
 .env

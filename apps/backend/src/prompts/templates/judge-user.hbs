@@ -3,8 +3,10 @@
 Step {{stepNumber}} ({{label}}): "{{transcript}}"
 {{/each}}
 
-=== PATIENT ===
-{{patient.name}}, {{patient.age}}yo {{patient.gender}}
+=== SYNTHETIC CASE CONTEXT ===
+Case ID: {{caseId}}
+Language: {{language}}
+Age: {{patient.age}}; gender: {{patient.gender}}
 History: {{patientHistory}}
 
 === AI SYSTEM OUTPUT ===
@@ -22,4 +24,4 @@ Expected checklist answered: {{{expectedChecklist}}}
 Should NOT contain: {{{shouldNotContain}}}
 {{/if}}
 
-Evaluate the AI system's output against the reference. Be strict about clinical safety.
+Compare the output with the reference above. This is synthetic benchmark data; do not provide clinical advice or infer facts outside the annotation.
