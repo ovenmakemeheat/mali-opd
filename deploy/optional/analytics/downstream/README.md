@@ -7,8 +7,9 @@ docker build -t mali-opd-analytics-batch:lab \
   -f deploy/optional/analytics/downstream/Dockerfile .
 ```
 
-Import the image into K3s before running the optional job. Configure a durable
-Iceberg REST catalog and a dedicated S3 warehouse. The
+Import the image into K3s before running the optional job. The Iceberg REST catalog stores SQLite metadata on the
+`mali-iceberg-catalog` PVC. Provision a dedicated S3 warehouse bucket and
+configure the cluster to reach it. The
 `mali-opd-analytics-storage` Secret supplies `ICEBERG_WAREHOUSE_URI`,
 `AWS_ENDPOINT_URL`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, and
 `AWS_SECRET_ACCESS_KEY`. The Trino endpoint and Kafka broker must be reachable

@@ -9,4 +9,4 @@ mali_opd_trino:
       port: 8080
       catalog: iceberg
       schema: mali_opd
-      threads: 2
+      threads: 1

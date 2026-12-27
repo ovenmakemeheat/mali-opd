@@ -6,6 +6,8 @@ metadata:
     app: iceberg-rest
 spec:
   replicas: 0
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: iceberg-rest
@@ -15,6 +17,8 @@ spec:
         app: iceberg-rest
     spec:
       enableServiceLinks: false
+      securityContext:
+        fsGroup: 1000
       containers:
         - name: iceberg-rest
           image: tabulario/iceberg-rest:1.6.0
@@ -22,6 +26,8 @@ spec:
             - containerPort: 8181
               name: http
           env:
+            - name: CATALOG_URI
+              value: "jdbc:sqlite:/catalog/catalog.db?journal_mode=WAL&busy_timeout=10000"
             - name: CATALOG_WAREHOUSE
               valueFrom:
                 secretKeyRef:
@@ -51,6 +57,9 @@ spec:
                 secretKeyRef:
                   name: mali-opd-analytics-storage
                   key: AWS_SECRET_ACCESS_KEY
+          volumeMounts:
+            - name: catalog
+              mountPath: /catalog
           resources:
             requests:
               cpu: 100m
@@ -58,6 +67,20 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+      volumes:
+        - name: catalog
+          persistentVolumeClaim:
+            claimName: mali-iceberg-catalog
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mali-iceberg-catalog
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
 ---
 apiVersion: v1
 kind: Service
