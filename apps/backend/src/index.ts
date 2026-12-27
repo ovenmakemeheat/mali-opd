@@ -4,7 +4,6 @@ import { env } from "@mali-opd/env/backend";
 import { Scalar } from "@scalar/hono-api-reference";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { logger } from "hono/logger";
 import { type AuthVariables, authMiddleware } from "./middleware/auth";
 import { audioRouter } from "./routes/audio";
 import { authRouter } from "./routes/auth";
@@ -12,6 +11,13 @@ import { evalRouter } from "./routes/eval";
 import { healthRouter } from "./routes/health";
 import { patientsRouter } from "./routes/patients";
 import { sessionsRouter } from "./routes/sessions";
+import {
+	finishSpan,
+	recordHttpRequest,
+	renderPrometheusMetrics,
+	spanContext,
+	startSpan,
+} from "./services/telemetry";
 
 const api = new OpenAPIHono<{ Variables: AuthVariables }>().basePath("/v1");
 const app = new Hono();
@@ -19,9 +25,59 @@ const app = new Hono();
 app.get("/", (c) => c.text("Mali OPD API is running."));
 api.get("/", (c) => c.text("Mali OPD API Base"));
 
+api.use("*", async (c, next) => {
+	const startedAt = performance.now();
+	const incoming = c.req
+		.header("traceparent")
+		?.match(/^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/i);
+	const rootSpan = startSpan(
+		"http.server.request",
+		{
+			"http.request.method": c.req.method,
+			"http.route": "/v1/*",
+		},
+		incoming
+			? {
+					traceId: incoming[1]!.toLowerCase(),
+					parentSpanId: incoming[2]!.toLowerCase(),
+				}
+			: undefined
+	);
+	c.set("traceContext", spanContext(rootSpan));
+	c.header("x-trace-id", rootSpan.traceId);
+	let failed = false;
+	try {
+		await next();
+	} catch (error) {
+		failed = true;
+		throw error;
+	} finally {
+		const durationMs = performance.now() - startedAt;
+		const status = failed ? 500 : c.res.status;
+		recordHttpRequest(c.req.method, status, durationMs);
+		console.info(
+			JSON.stringify({
+				event: "http.request",
+				traceId: rootSpan.traceId,
+				method: c.req.method,
+				status,
+				durationMs: Math.round(durationMs),
+				outcome: failed ? "error" : "ok",
+			})
+		);
+		finishSpan(
+			rootSpan,
+			{
+				"http.response.status_code": status,
+				"http.server.duration_ms": Math.round(durationMs),
+			},
+			failed ? "error" : "ok"
+		);
+	}
+});
+
 const corsOrigins = env.CORS_ORIGIN.split(",").map((o) => o.trim());
 
-app.use("*", logger());
 app.use(
 	"*",
 	cors({
@@ -39,8 +95,7 @@ app.route("/v1/auth", authRouter);
 // Require an authenticated Better Auth session for all data + AI routes.
 // `/health` stays public (liveness probe) and `/v1/auth/*` is mounted on the
 // raw `app` above, so neither is routed through this middleware.
-// `/eval` is a dev-only tool with no per-user data and is intentionally left
-// public so the eval dashboard keeps working without a login.
+// The evaluator can invoke models and expose detailed run output.
 api.use("/patients", authMiddleware);
 api.use("/patients/*", authMiddleware);
 api.use("/sessions", authMiddleware);
@@ -50,10 +105,20 @@ api.use("/transcribe-audio/*", authMiddleware);
 
 // Mount routers
 api.route("/health", healthRouter);
+api.get("/metrics", (c) => {
+	const token = env.METRICS_BEARER_TOKEN;
+	if (!token || c.req.header("authorization") !== `Bearer ${token}`) {
+		return c.notFound();
+	}
+	c.header("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+	return c.body(renderPrometheusMetrics());
+});
 api.route("/patients", patientsRouter);
 api.route("/sessions", sessionsRouter);
 api.route("/transcribe-audio", audioRouter);
-api.route("/eval", evalRouter);
+if (env.NODE_ENV !== "production") {
+	api.route("/eval", evalRouter);
+}
 
 // OpenAPI Spec — merge Hono routes + Better Auth schema
 const TAG_DEFINITIONS = [

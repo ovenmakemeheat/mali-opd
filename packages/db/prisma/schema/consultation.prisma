@@ -41,3 +41,17 @@ model ConsultationSession {
   @@index([userId])
   @@map("consultation_session")
 }
+
+model AnalyticsOutboxEvent {
+  id            String    @id @default(cuid())
+  eventType     String
+  schemaVersion Int       @default(1)
+  payload       Json
+  attempts      Int       @default(0)
+  lastErrorCode String?
+  createdAt     DateTime  @default(now())
+  publishedAt   DateTime?
+
+  @@index([publishedAt, createdAt])
+  @@map("analytics_outbox_event")
+}

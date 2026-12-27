@@ -1,0 +1,37 @@
+name: promote production image
+
+on:
+  workflow_dispatch:
+    inputs:
+      mali_opd_image_digest:
+        description: Mali OPD Harbor digest, sha256:<64 lowercase hex characters>
+        required: true
+        type: string
+      backstage_image_digest:
+        description: Backstage Harbor digest, sha256:<64 lowercase hex characters>
+        required: true
+        type: string
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main'
+    runs-on: mali-opd
+    steps:
+      - name: Check out source
+        uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          token: ${{ secrets.GITOPS_TOKEN }}
+      - name: Update the production image digest
+        run: bash scripts/ci-promote-image.sh "$MALI_OPD_IMAGE_DIGEST" "$BACKSTAGE_IMAGE_DIGEST"
+        env:
+          HARBOR_REGISTRY: ${{ vars.HARBOR_REGISTRY }}
+          HARBOR_PROJECT: mali-opd
+          MALI_OPD_IMAGE_DIGEST: ${{ inputs.mali_opd_image_digest }}
+          BACKSTAGE_IMAGE_DIGEST: ${{ inputs.backstage_image_digest }}
+      - name: Commit GitOps promotion
+        run: |
+          git config user.name "Mali OPD Release Bot"
+          git config user.email "mali-opd-release@users.noreply.local"
+          git add deploy/production/kustomization.yaml deploy/production/backstage-replicas.yaml
+          git commit -m "chore(release): promote Mali OPD and Backstage digests"
+          git push origin HEAD:main

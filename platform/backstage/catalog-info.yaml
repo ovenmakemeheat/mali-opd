@@ -1,0 +1,209 @@
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: platform-team
+  description: Operators responsible for the Mali OPD self-hosted platform.
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: self-hosted-platform
+  title: Mali OPD Self-Hosted Platform
+  description: CachyOS K3s, the clinical application, release services, and planned data and recovery services.
+spec:
+  owner: group:default/platform-team
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: mali-opd
+  title: Mali OPD
+  description: Clinical consultation application. OpenRouter is the default inference route; local model workloads are disabled.
+  links:
+    - url: https://piang-cachyos.tailead846.ts.net/
+      title: Clinical application
+      icon: dashboard
+      type: website
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/platform-team
+  system: self-hosted-platform
+  providesApis: [mali-opd-http-api]
+  dependsOn: [resource:default/postgresql, resource:default/openrouter]
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: mali-opd-http-api
+  title: Mali OPD HTTP API
+  description: Consultation, session, health, and evaluation endpoints.
+spec:
+  type: openapi
+  lifecycle: production
+  owner: group:default/platform-team
+  system: self-hosted-platform
+  definition: |
+    openapi: 3.0.0
+    info:
+      title: Mali OPD API
+      version: 1.0.0
+    paths:
+      /v1/health:
+        get:
+          summary: Health check
+          responses:
+            '200':
+              description: Service is healthy
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: postgresql
+  title: PostgreSQL
+  description: Persistent application database in the mali-opd namespace.
+spec:
+  type: database
+  owner: group:default/platform-team
+  system: self-hosted-platform
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: cachyos-k3s
+  title: CachyOS K3s node
+  description: Single-node Kubernetes host for the application and self-hosted release platform.
+spec:
+  type: kubernetes-cluster
+  owner: group:default/platform-team
+  system: self-hosted-platform
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: openrouter
+  title: OpenRouter inference
+  description: Hosted chat and transcription provider. Local Ollama and Whisper workloads are scaled to zero.
+  links:
+    - url: https://openrouter.ai/
+      title: OpenRouter
+      icon: externalLink
+      type: website
+spec:
+  type: inference-provider
+  owner: group:default/platform-team
+  system: self-hosted-platform
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: forgejo
+  title: Forgejo
+  description: Private source control and CI for trusted main-branch releases.
+  links:
+    - url: https://piang-cachyos.tailead846.ts.net:30444/
+      title: Forgejo
+      icon: github
+      type: website
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/platform-team
+  system: self-hosted-platform
+  dependsOn: [resource:default/cachyos-k3s]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: harbor
+  title: Harbor
+  description: Private container registry for release images and SBOM artifacts.
+  links:
+    - url: https://piang-cachyos.tailead846.ts.net:30443/
+      title: Harbor
+      icon: dashboard
+      type: website
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/platform-team
+  system: self-hosted-platform
+  dependsOn: [resource:default/cachyos-k3s]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: argocd
+  title: Argo CD
+  description: Private GitOps reconciler for the production K3s deployment. The UI remains cluster-private.
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/platform-team
+  system: self-hosted-platform
+  dependsOn: [component:default/forgejo, component:default/harbor]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: backstage-portal
+  title: Backstage Portal
+  description: This developer portal and software catalog, available over Tailscale trusted HTTPS.
+  links:
+    - url: https://piang-cachyos.tailead846.ts.net/backstage
+      title: Open Backstage
+      icon: dashboard
+      type: website
+spec:
+  type: website
+  lifecycle: production
+  owner: group:default/platform-team
+  system: self-hosted-platform
+  dependsOn: [resource:default/postgresql]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: observability-stack
+  title: Observability stack
+  description: Deployed OpenTelemetry Collector, Prometheus, Tempo, and Grafana. Alert state is available in Prometheus and Grafana; external alert delivery is not configured.
+  links:
+    - url: https://piang-cachyos.tailead846.ts.net:30444/ovenmakemeheat/mali-opd/src/branch/main/docs/observability-runbook.md
+      title: Observability runbook
+      icon: docs
+      type: documentation
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/platform-team
+  system: self-hosted-platform
+  dependsOn: [resource:default/cachyos-k3s]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: analytics-pipeline
+  title: Analytics pipeline
+  description: PostgreSQL outbox and schema contract are implemented. Kafka, object storage, and downstream consumers are not deployed.
+spec:
+  type: service
+  lifecycle: experimental
+  owner: group:default/platform-team
+  system: self-hosted-platform
+  dependsOn: [resource:default/postgresql]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: off-host-backup
+  title: Off-host backup
+  description: Encrypted backup script and recovery runbook are ready; bucket, credentials, age identity, recovery host, and Forgejo/Harbor volume mappings remain to be configured.
+spec:
+  type: service
+  lifecycle: experimental
+  owner: group:default/platform-team
+  system: self-hosted-platform
+  dependsOn: [resource:default/postgresql, resource:default/cachyos-k3s]

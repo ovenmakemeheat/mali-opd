@@ -23,6 +23,10 @@ healthRouter.openapi(
 								version: z
 									.string()
 									.openapi({ example: "0.1.0", description: "API version" }),
+								release: z.string().nullable().openapi({
+									example: "9bbbfc13d03d",
+									description: "Source revision used to build this deployment",
+								}),
 							})
 							.openapi("HealthResponse"),
 					},
@@ -31,5 +35,10 @@ healthRouter.openapi(
 			},
 		},
 	}),
-	(c) => c.json({ status: "ok", version: "0.1.0" })
+	(c) =>
+		c.json({
+			status: "ok",
+			version: "0.1.0",
+			release: process.env.APP_RELEASE_REF ?? null,
+		})
 );

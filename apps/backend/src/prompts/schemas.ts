@@ -93,8 +93,8 @@ export const JudgeResponseSchema = z.object({
 	clinicalAccuracy: z.number().min(0).max(5),
 	completeness: z.number().min(0).max(5),
 	relevance: z.number().min(0).max(5),
-	reasoning: z.string(),
-	concerns: z.array(z.string()),
+	reasoning: z.string().max(400),
+	concerns: z.array(z.string().max(160)).max(5),
 });
 
 export type JudgeResponse = z.infer<typeof JudgeResponseSchema>;

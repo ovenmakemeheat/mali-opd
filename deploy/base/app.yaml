@@ -1,0 +1,188 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mali-opd
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mali-opd
+  template:
+    metadata:
+      labels:
+        app: mali-opd
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: schema
+          image: mali-opd:phase2
+          imagePullPolicy: IfNotPresent
+          workingDir: /app/packages/db
+          command: [sh, -ec, 'DIRECT_URL="$DATABASE_URL" bun --bun x prisma migrate deploy']
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          envFrom:
+            - secretRef:
+                name: mali-opd
+      containers:
+        - name: api
+          image: mali-opd:phase2
+          imagePullPolicy: IfNotPresent
+          workingDir: /app/apps/backend
+          command: [bun, dist/index.js]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          envFrom:
+            - secretRef:
+                name: mali-opd
+            - configMapRef:
+                name: mali-opd
+          env:
+            - name: PORT
+              value: "8000"
+            - name: NODE_ENV
+              value: production
+            - name: METRICS_BEARER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: mali-opd-observability
+                  key: metrics-token
+                  optional: true
+          readinessProbe:
+            httpGet:
+              path: /v1/health
+              port: 8000
+        - name: web
+          image: mali-opd:phase2
+          imagePullPolicy: IfNotPresent
+          workingDir: /app
+          command: [node, apps/web/server.js]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: next-cache
+              mountPath: /app/apps/web/.next/cache
+          envFrom:
+            - configMapRef:
+                name: mali-opd
+          env:
+            - name: HOSTNAME
+              value: 0.0.0.0
+            - name: PORT
+              value: "3000"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3000
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: next-cache
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mali-opd
+spec:
+  selector:
+    app: mali-opd
+  ports:
+    - name: web
+      port: 3000
+    - name: api
+      port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mali-opd
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: mali-opd-tls
+  rules:
+    - host: piang-cachyos.tailead846.ts.net
+      http:
+        paths:
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: mali-opd
+                port:
+                  name: api
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mali-opd
+                port:
+                  name: web
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: app-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: mali-opd
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app: otel-collector
+      ports:
+        - protocol: TCP
+          port: 4318
+    # OpenRouter is the active LLM and STT provider. Kubernetes NetworkPolicy
+    # has no portable FQDN selector, so this permits outbound HTTPS generally.
+    - ports:
+        - protocol: TCP
+          port: 443

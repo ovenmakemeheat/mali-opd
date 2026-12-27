@@ -14,8 +14,20 @@ import {
 import type { AIResponse, ConsultationState, PatientInfo } from "../schemas";
 import type { KnowledgeBase } from "./knowledge-base";
 import { client, MODEL } from "./llm-client";
+import { finishSpan, recordLlmAttempt, startSpan } from "./telemetry";
 
 const MAX_RETRIES = 2;
+
+export type TranscriptionAttemptEvent = {
+	attempt: number;
+	result: "success" | "retry" | "fallback";
+};
+
+type TranscriptionOptions = {
+	onAttempt?: (event: TranscriptionAttemptEvent) => void;
+	syntheticTimeoutAttempts?: number;
+	traceContext?: { parentSpanId?: string; traceId: string };
+};
 
 // ─── Transcription ────────────────────────────────────────────────────────────
 
@@ -24,7 +36,8 @@ export async function processTranscriptionWithLLM(
 	newText: string,
 	evidenceId: string,
 	llmLanguage: "th" | "en" = "th",
-	patient?: PatientInfo | null
+	patient?: PatientInfo | null,
+	options: TranscriptionOptions = {}
 ): Promise<Omit<AIResponse, "evidences">> {
 	const messages = [
 		{
@@ -38,18 +51,31 @@ export async function processTranscriptionWithLLM(
 	];
 
 	let lastRaw = "{}";
+	const span = startSpan(
+		"llm.transcription.extract",
+		{
+			"gen_ai.operation.name": "chat",
+			"gen_ai.provider.name": new URL(
+				process.env.LLM_BASE_URL ?? "https://openrouter.ai/api/v1"
+			).hostname,
+			"gen_ai.request.model": MODEL,
+		},
+		options.traceContext
+	);
 	for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-		const response = await client.chat.completions.create({
-			model: MODEL,
-			// max_tokens: 4096,
-			response_format: { type: "json_object" },
-			messages,
-		});
-
-		lastRaw = response.choices[0]?.message?.content ?? "{}";
-		const done = response.choices[0]?.finish_reason === "stop";
-
+		const attemptStart = performance.now();
 		try {
+			if (attempt < (options.syntheticTimeoutAttempts ?? 0)) {
+				throw new Error("Synthetic inference timeout");
+			}
+			const response = await client.chat.completions.create({
+				model: MODEL,
+				response_format: { type: "json_object" },
+				messages,
+			});
+
+			lastRaw = response.choices[0]?.message?.content ?? "{}";
+			const done = response.choices[0]?.finish_reason === "stop";
 			const parsed = parseTranscriptionResponse(lastRaw);
 			// If complete or we got useful data, return it
 			if (
@@ -57,10 +83,32 @@ export async function processTranscriptionWithLLM(
 				parsed.extractedSymptoms.length > 0 ||
 				parsed.differentials.length > 0
 			) {
+				options.onAttempt?.({ attempt: attempt + 1, result: "success" });
+				recordLlmAttempt({
+					model: MODEL,
+					result: "success",
+					durationMs: performance.now() - attemptStart,
+				});
+				finishSpan(span, {
+					"app.retry_count": attempt,
+					"app.outcome": "success",
+				});
 				return parsed;
 			}
+			options.onAttempt?.({ attempt: attempt + 1, result: "retry" });
+			recordLlmAttempt({
+				model: MODEL,
+				result: "retry",
+				durationMs: performance.now() - attemptStart,
+			});
 		} catch {
-			// Parse failed — retry if attempts remain
+			// Request or parse failure — retry without logging transcript content.
+			options.onAttempt?.({ attempt: attempt + 1, result: "retry" });
+			recordLlmAttempt({
+				model: MODEL,
+				result: "retry",
+				durationMs: performance.now() - attemptStart,
+			});
 		}
 
 		if (attempt < MAX_RETRIES) {
@@ -72,12 +120,24 @@ export async function processTranscriptionWithLLM(
 
 	// All retries exhausted — try to salvage whatever we have
 	try {
-		return parseTranscriptionResponse(lastRaw);
-	} catch (err) {
-		console.error(
-			"[llm] Failed to parse transcription response:",
-			lastRaw,
-			err
+		const salvaged = parseTranscriptionResponse(lastRaw);
+		options.onAttempt?.({ attempt: MAX_RETRIES + 1, result: "fallback" });
+		recordLlmAttempt({ model: MODEL, result: "fallback", durationMs: 0 });
+		finishSpan(span, {
+			"app.retry_count": MAX_RETRIES,
+			"app.outcome": "fallback",
+		});
+		return salvaged;
+	} catch {
+		options.onAttempt?.({ attempt: MAX_RETRIES + 1, result: "fallback" });
+		recordLlmAttempt({ model: MODEL, result: "fallback", durationMs: 0 });
+		finishSpan(
+			span,
+			{
+				"app.retry_count": MAX_RETRIES,
+				"app.outcome": "fallback",
+			},
+			"error"
 		);
 		return {
 			extractedSymptoms: [],

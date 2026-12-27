@@ -1,0 +1,122 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mali-opd-grafana-dashboard
+data:
+  overview.json: |
+    {
+      "id": null,
+      "uid": "mali-opd-overview",
+      "title": "Mali OPD Observability",
+      "description": "HTTP, inference, and alert status metrics. Use Grafana Explore with Tempo to inspect backend traces.",
+      "tags": ["mali-opd", "observability"],
+      "timezone": "browser",
+      "schemaVersion": 41,
+      "version": 1,
+      "refresh": "30s",
+      "time": { "from": "now-6h", "to": "now" },
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "HTTP request rate",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (method, status_class) (rate(mali_opd_http_request_duration_seconds_count[5m]))",
+              "legendFormat": "{{method}} {{status_class}}"
+            }
+          ],
+          "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+          "options": { "legend": { "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } }
+        },
+        {
+          "id": 2,
+          "type": "timeseries",
+          "title": "HTTP 5xx ratio",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(rate(mali_opd_http_request_duration_seconds_count{status_class=\"5xx\"}[5m])) / clamp_min(sum(rate(mali_opd_http_request_duration_seconds_count[5m])), 1)",
+              "legendFormat": "5xx ratio"
+            }
+          ],
+          "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
+          "options": { "legend": { "showLegend": false }, "tooltip": { "mode": "single" } }
+        },
+        {
+          "id": 3,
+          "type": "timeseries",
+          "title": "HTTP p95 latency",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(mali_opd_http_request_duration_seconds_bucket[5m])))",
+              "legendFormat": "p95"
+            }
+          ],
+          "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+          "options": { "legend": { "showLegend": false }, "tooltip": { "mode": "single" } }
+        },
+        {
+          "id": 4,
+          "type": "timeseries",
+          "title": "Inference attempts by outcome (15m)",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (result, model) (increase(mali_opd_llm_attempts_total[15m]))",
+              "legendFormat": "{{model}} {{result}}"
+            }
+          ],
+          "fieldConfig": { "defaults": { "unit": "short", "min": 0 }, "overrides": [] },
+          "options": { "legend": { "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } }
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "Inference p95 latency",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "histogram_quantile(0.95, sum by (le, result) (rate(mali_opd_llm_attempt_duration_seconds_bucket[5m])))",
+              "legendFormat": "{{result}}"
+            }
+          ],
+          "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+          "options": { "legend": { "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } }
+        },
+        {
+          "id": 6,
+          "type": "stat",
+          "title": "Firing Prometheus alerts",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 5, "w": 6, "x": 0, "y": 16 },
+          "targets": [
+            { "refId": "A", "expr": "sum(ALERTS{alertstate=\"firing\"}) or vector(0)", "instant": true }
+          ],
+          "fieldConfig": { "defaults": { "min": 0, "decimals": 0 }, "overrides": [] },
+          "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+        },
+        {
+          "id": 7,
+          "type": "text",
+          "title": "Trace exploration",
+          "gridPos": { "h": 5, "w": 18, "x": 6, "y": 16 },
+          "options": {
+            "mode": "markdown",
+            "content": "Open **Explore → Tempo** and search for service `mali-opd-backend`. Trace storage is local and retained for 24 hours."
+          }
+        }
+      ]
+    }

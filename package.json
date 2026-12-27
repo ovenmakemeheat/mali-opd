@@ -7,16 +7,17 @@
       "packages/*"
     ],
     "catalog": {
-      "dotenv": "^17.2.2",
-      "zod": "^4.1.13",
-      "typescript": "^5",
-      "better-auth": "^1.2.7",
+      "dotenv": "^17.4.2",
+      "zod": "^4.6.7",
+      "typescript": "^5.9.3",
+      "better-auth": "^1.7.31",
       "@types/bun": "latest",
-      "@prisma/client": "^7.2.0"
+      "@prisma/client": "^7.10.1"
     }
   },
   "type": "module",
   "overrides": {
+    "effect": "3.22.1",
     "onnxruntime-web": "1.27.0"
   },
   "scripts": {
@@ -29,13 +30,15 @@
     "dev:web": "turbo -F web dev",
     "check": "ultracite check",
     "fix": "ultracite fix",
-    "prepare": "husky",
+    "prepare": "if [ -x node_modules/.bin/husky ]; then husky; fi",
     "ruler:apply": "bunx @intellectronica/ruler@latest apply --local-only",
     "dev:server": "turbo -F server dev",
     "db:push": "turbo -F @mali-opd/db db:push",
     "db:studio": "turbo -F @mali-opd/db db:studio",
     "db:generate": "turbo -F @mali-opd/db db:generate",
     "db:migrate": "turbo -F @mali-opd/db db:migrate",
+    "db:migrate:deploy": "turbo -F @mali-opd/db db:migrate:deploy",
+    "db:migrate:status": "turbo -F @mali-opd/db db:migrate:status",
     "db:start": "turbo -F @mali-opd/db db:start",
     "db:watch": "turbo -F @mali-opd/db db:watch",
     "db:stop": "turbo -F @mali-opd/db db:stop",
@@ -50,10 +53,10 @@
   "devDependencies": {
     "@biomejs/biome": "2.4.0",
     "@mali-opd/config": "workspace:*",
-    "@scalar/hono-api-reference": "^0.11.4",
+    "@scalar/hono-api-reference": "^0.11.16",
     "husky": "latest",
     "lint-staged": "latest",
-    "turbo": "^2.6.3",
+    "turbo": "^2.11.17",
     "typescript": "catalog:",
     "ultracite": "7.2.3"
   },

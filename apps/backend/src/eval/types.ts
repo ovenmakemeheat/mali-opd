@@ -5,6 +5,9 @@ import type {
 	Symptom,
 } from "../schemas";
 
+export const EVAL_DATASET_VERSION = "synthetic-v1";
+export const EVAL_PROMPT_VERSION = "clinical-extraction-v1";
+
 // ─── Test Case Definition ───────────────────────────────────────────
 
 export interface EvalTestCase {
@@ -41,6 +44,7 @@ export interface EvalExpectedOutcome {
 		maxRank?: number;
 	}>;
 	shouldNotContain?: {
+		clinicalFacts?: Array<{ key: string; valueContains?: string }>;
 		symptoms?: string[];
 		differentials?: string[];
 	};
@@ -54,7 +58,9 @@ export interface EvalExpectedOutcome {
 // ─── Evaluation Result ──────────────────────────────────────────────
 
 export interface EvalStepResult {
+	attemptCount: number;
 	durationMs: number;
+	fallbackUsed: boolean;
 	inputText: string;
 	kbSnapshotAfter: {
 		symptomCount: number;
@@ -86,11 +92,13 @@ export interface LlmJudgeResult {
 	concerns: string[];
 	model: string;
 	overallGrade: "A" | "B" | "C" | "D" | "F";
+	parseSuccess: boolean;
 	reasoning: string;
 	relevance: number;
 }
 
 export interface EvalResult {
+	datasetVersion: string;
 	durationMs: number;
 	finalState: {
 		checklist: ChecklistItem[];
@@ -101,8 +109,10 @@ export interface EvalResult {
 	id: string;
 	llmJudge?: LlmJudgeResult;
 	model: string;
+	promptVersion: string;
 	runAt: string;
 	scores: EvalScores;
+	sourceRevision: string;
 	steps: EvalStepResult[];
 	testCaseId: string;
 	testCaseName?: string;

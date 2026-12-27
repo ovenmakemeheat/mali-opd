@@ -56,7 +56,8 @@ export const ModelName = {
   Account: 'Account',
   Verification: 'Verification',
   Patient: 'Patient',
-  ConsultationSession: 'ConsultationSession'
+  ConsultationSession: 'ConsultationSession',
+  AnalyticsOutboxEvent: 'AnalyticsOutboxEvent'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -169,6 +170,20 @@ export const ConsultationSessionScalarFieldEnum = {
 } as const
 
 export type ConsultationSessionScalarFieldEnum = (typeof ConsultationSessionScalarFieldEnum)[keyof typeof ConsultationSessionScalarFieldEnum]
+
+
+export const AnalyticsOutboxEventScalarFieldEnum = {
+  id: 'id',
+  eventType: 'eventType',
+  schemaVersion: 'schemaVersion',
+  payload: 'payload',
+  attempts: 'attempts',
+  lastErrorCode: 'lastErrorCode',
+  createdAt: 'createdAt',
+  publishedAt: 'publishedAt'
+} as const
+
+export type AnalyticsOutboxEventScalarFieldEnum = (typeof AnalyticsOutboxEventScalarFieldEnum)[keyof typeof AnalyticsOutboxEventScalarFieldEnum]
 
 
 export const SortOrder = {

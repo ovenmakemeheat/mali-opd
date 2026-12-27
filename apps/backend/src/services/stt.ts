@@ -1,7 +1,14 @@
 import { env } from "@mali-opd/env/backend";
+import { OpenAI } from "openai";
 
 const WHISPER_MODEL = env.PUBLIC_STT_MODEL;
 const OPENROUTER_API_KEY = env.OPENROUTER_API_KEY;
+const localClient = env.STT_BASE_URL
+	? new OpenAI({
+			baseURL: env.STT_BASE_URL,
+			apiKey: env.STT_API_KEY ?? "local",
+		})
+	: undefined;
 
 /**
  * Transcribe an audio File using OpenRouter Whisper (base64 JSON format).
@@ -9,6 +16,17 @@ const OPENROUTER_API_KEY = env.OPENROUTER_API_KEY;
  * so no server-side conversion (ffmpeg) is needed.
  */
 export async function transcribeAudio(audio: File): Promise<string> {
+	if (localClient) {
+		const transcript = await localClient.audio.transcriptions.create({
+			file: audio,
+			language: "th",
+			model: WHISPER_MODEL,
+		});
+		return transcript.text;
+	}
+	if (!OPENROUTER_API_KEY) {
+		throw new Error("Configure STT_BASE_URL or OPENROUTER_API_KEY");
+	}
 	const buffer = await audio.arrayBuffer();
 	const base64Audio = Buffer.from(buffer).toString("base64");
 
