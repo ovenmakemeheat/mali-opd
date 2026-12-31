@@ -1,34 +1,60 @@
 # Mali OPD
 
-Mali OPD is a self-hosted outpatient consultation workspace. It combines patient
-and visit records with live transcription and AI-assisted consultation notes.
-The web client is built with Next.js; a Hono API on Bun handles authentication,
-consultation state, persistence, and inference requests.
+**A self-hosted outpatient consultation workspace with a working AI gateway and telemetry lab.**
 
-AI output is a draft for clinician review. It is not a diagnosis or treatment
-instruction. Use synthetic data for development and evaluation.
+Mali OPD turns a live conversation into a transcript, tracks evidence for symptoms and clinical facts, and drafts a SOAP note for clinician review. Save a visit in PostgreSQL and reopen it later with its transcript and notes.
 
-## What it does
+[Run locally](#local-development) · [Explore the AI platform](#ai-platform-lab) · [Review benchmark evidence](docs/ai-platform.md) · [Deploy and operate](#self-hosted-deployment)
 
-- Organizes patient records and consultation sessions.
-- Captures speech with browser Web Speech or sends audio to the backend for
-  hosted transcription.
-- Tracks transcript evidence, symptoms, clinical facts, questions, and
-  differentials during a consultation.
-- Helps prepare and refine consultation notes, including SOAP-style notes.
-- Persists patient and session state in PostgreSQL so sessions can reopen after
-  an application restart.
+> Use synthetic data for development and evaluation. AI-generated notes require clinician review. The default configuration sends inference requests and hosted transcription audio to OpenRouter.
 
 ## Architecture
 
+The web app and API run independently of the optional lab. By default, the API calls OpenRouter directly. Configure the gateway to trace chat requests or compare models on synthetic fixtures.
+
 ```mermaid
 flowchart LR
-    Clinician --> Web[Next.js web app]
-    Web -->|REST and WebSocket| API[Hono API on Bun]
+    Web["Next.js consultation workspace"] -->|REST and WebSocket| API["Hono API · Bun"]
+    Web -->|Browser speech| Speech["Web Speech API"]
     API --> DB[(PostgreSQL)]
-    API -->|chat and hosted transcription| AI[OpenRouter]
-    Web -->|optional browser speech| Speech[Web Speech API]
+    API -->|Default inference and hosted audio| OR[OpenRouter]
+    API -. Optional chat route .-> GW[AI gateway]
+    Eval[Evaluation runner] --> GW
+    GW --> OR
+    GW -->|Traces| OT[OpenTelemetry]
+    OT --> Tempo
+    OT --> Langfuse
+    GW -->|Logs| Loki
+    Prometheus -->|Scrape| GW
+    Grafana --> Prometheus
+    Grafana --> Tempo
+    Grafana --> Loki
+    Eval --> MLflow
 ```
+
+## AI platform lab
+
+Follow a single request from the [gateway](apps/backend/src/gateway) to a provider attempt, then use its trace ID to connect a Loki log, a Tempo trace and a Langfuse generation. The lab exports operational metadata and excludes raw prompts and responses.
+
+| Engineering question | Where to look |
+| --- | --- |
+| Why did a request slow down? | [Grafana dashboard](deploy/optional/ai-platform/gateway.json) for latency, retries, tokens and cost, then Tempo for individual attempts |
+| Did a model change break a fixture? | [Paired evaluation](scripts/ai-comparison.py) for MLflow scores and the [Forgejo release gate](scripts/ai-gate.py) for missing, stale or failing evidence |
+| Has the language mix changed? | [Gateway monitor](apps/backend/src/gateway/monitor.ts) for Thai-script share by workload and [Prometheus rules](deploy/optional/ai-platform/alerts.yml) for alerts |
+| What happens if a candidate returns malformed JSON? | [Gateway tests](apps/backend/src/gateway/__tests__/gateway.test.ts) for synthetic routing and rollback that survives restarts |
+
+### Model comparison
+
+In the December 31, 2026 replay, both models correctly identified the language of four English transcripts and one Thai transcript. The candidate was faster in this run and cost **3.9×** as much. The baseline remains the default.
+
+| OpenRouter model | Correct | Mean gateway latency | Total reported cost |
+| --- | ---: | ---: | ---: |
+| Gemini 2.5 Flash Lite · baseline | 5/5 | 2.152 s | $0.0000379 |
+| Gemini 3.5 Flash Lite · candidate | 5/5 | 1.086 s | $0.0001482 |
+
+This small sample measures language identification only. See the [AI lab runbook](docs/ai-platform.md) for setup and reproduction, the [recorded scores](docs/ai-evidence.json) for the exact run, and the [extraction evaluation guide](docs/evaluation-runbook.md) for clinical-state scoring.
+
+## Repository map
 
 | Path | Role |
 | --- | --- |
@@ -54,7 +80,7 @@ default deployment.
 - Docker with Docker Compose
 - An OpenRouter API key for AI extraction, chat, and hosted audio transcription
 
-### Setup
+### 1. Install dependencies
 
 Install dependencies and create local environment files:
 
@@ -65,7 +91,9 @@ cp apps/backend/.env.example apps/backend/.env
 cp apps/web/.env.example apps/web/.env
 ```
 
-Generate an auth secret and put it in `apps/backend/.env`:
+### 2. Configure the backend
+
+Generate a secret and replace the `BETTER_AUTH_SECRET` placeholder in `apps/backend/.env` with the output.
 
 ```sh
 openssl rand -base64 32
@@ -77,23 +105,21 @@ key on the backend; never add it to a `NEXT_PUBLIC_*` variable or commit an
 PostgreSQL credentials. Change both files together if you choose a different
 local password.
 
-Start PostgreSQL, create the Prisma client, and apply development migrations:
+### 3. Start the application
+
+Start PostgreSQL, generate the Prisma client and apply the checked-in migrations.
 
 ```sh
 bun run db:start
 bun run db:generate
-bun run db:migrate
-```
-
-Start the web and API apps:
-
-```sh
+bun run db:migrate:deploy
 bun run dev
 ```
 
 Open the web app at [http://localhost:3001](http://localhost:3001). The API
-runs at [http://localhost:8000](http://localhost:8000); its health endpoint is
-`/v1/health` and its interactive API reference is `/v1/docs`.
+exposes a [health check](http://localhost:8000/v1/health) and [interactive API reference](http://localhost:8000/v1/docs).
+
+For a first visit, create a synthetic patient, start a consultation and say “I have had a cough for two days.” Review the transcript, save a draft note and reopen the visit from the patient record.
 
 Stop the local database container when you are finished:
 
