@@ -1,7 +1,21 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: mali-opd
+configMapGenerator:
+  - name: airflow-opd-analytics-dag
+    files:
+      - opd_note_events_dag.py
+  - name: trino-catalog-iceberg
+    files:
+      - iceberg.properties=trino-iceberg.properties
+  - name: hive-s3a-config
+    files:
+      - core-site.xml=hive-core-site.xml
+generatorOptions:
+  disableNameSuffixHash: true
 resources:
-  - iceberg-rest.yaml
+  - analytics-lake.yaml
+  - hive-metastore.yaml
   - trino.yaml
   - airflow.yaml
+  - network-policy.yaml

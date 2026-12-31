@@ -1,3 +1,5 @@
+# Historical SQLite REST-catalog option. It is intentionally not included in
+# downstream/kustomization.yaml; the active catalog is Hive Metastore.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

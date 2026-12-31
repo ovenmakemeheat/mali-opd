@@ -1,8 +1,10 @@
 """Write a bounded Kafka batch to Iceberg through Trino."""
 import json
 import os
+import re
 from contextlib import closing
 from datetime import datetime
+from urllib.parse import urlsplit
 from kafka import KafkaConsumer
 from trino.dbapi import connect
 
@@ -27,13 +29,42 @@ def parse_event(record):
     return event["eventId"], event["eventType"], timestamp.isoformat(), payload["noteCount"]
 
 
+def schema_location(schema_name):
+    warehouse = os.environ.get("ICEBERG_WAREHOUSE_URI", "").rstrip("/")
+    parsed = urlsplit(warehouse)
+    if (
+        parsed.scheme != "s3"
+        or not parsed.netloc
+        or parsed.username
+        or parsed.password
+        or parsed.port
+        or parsed.query
+        or parsed.fragment
+        or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", parsed.netloc)
+        or any(
+            not segment or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", segment)
+            for segment in parsed.path.strip("/").split("/")
+            if parsed.path.strip("/")
+        )
+        or "'" in warehouse
+        or any(segment in {".", ".."} for segment in parsed.path.split("/") if segment)
+        or schema_name not in {"mali_opd", "mali_opd_staging", "mali_opd_marts"}
+    ):
+        raise ValueError("ICEBERG_WAREHOUSE_URI must be a plain s3://bucket/optional-prefix URI")
+    return f"s3a://{parsed.netloc}{parsed.path.rstrip('/')}/{schema_name}"
+
+
 def ingest():
     cursor = connect(
         host=os.environ.get("TRINO_HOST", "trino"),
         port=8080,
         user="analytics-ingest",
     ).cursor()
-    cursor.execute("CREATE SCHEMA IF NOT EXISTS iceberg.mali_opd").fetchall()
+    for schema_name in ("mali_opd", "mali_opd_staging", "mali_opd_marts"):
+        cursor.execute(
+            f"CREATE SCHEMA IF NOT EXISTS iceberg.{schema_name} "
+            f"WITH (location = '{schema_location(schema_name)}')"
+        ).fetchall()
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS iceberg.mali_opd.note_events (
             event_id VARCHAR, event_type VARCHAR,
@@ -44,7 +75,7 @@ def ingest():
     with closing(KafkaConsumer(
         os.environ.get("ANALYTICS_KAFKA_TOPIC", "mali.analytics.v1"),
         bootstrap_servers=os.environ.get("ANALYTICS_KAFKA_BROKERS", "kafka:9092"),
-        group_id="mali-iceberg-v1",
+        group_id=os.environ.get("ANALYTICS_KAFKA_CONSUMER_GROUP", "mali-iceberg-v1"),
         enable_auto_commit=False,
         auto_offset_reset="earliest",
     )) as consumer:

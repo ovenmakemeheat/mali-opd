@@ -25,11 +25,19 @@ defined before a production topic is enabled.
 
 `deploy/optional/analytics/` contains the single-node lab manifest set for
 Kafka, Schema Registry, REST Proxy, topic bootstrap, and the suspended
-publisher. The separate `deploy/optional/analytics/downstream/` overlay
-contains the bounded Airflow consumer, Iceberg REST catalog, Trino, and dbt
-models. These components were exercised together in an isolated Docker lab on
-CachyOS with a dedicated RustFS warehouse bucket. A separate synthetic test
-verified note save, outbox publication, acknowledgement, and rejection of a
-payload with an extra identifier. The Kubernetes overlays remain unapplied,
-the outbox flag remains false, and both schedules remain suspended. Do not
-point the publisher at a public or shared broker.
+publisher. `deploy/optional/analytics/downstream/` connects the bounded
+Airflow DAG and dbt models to Trino's Iceberg connector, Hive Metastore backed
+by a dedicated PostgreSQL PVC, and a separate on-prem RustFS lake PVC. Hive
+stores Iceberg catalog metadata; Iceberg data and table metadata files live in
+RustFS. The tested path uses Hadoop S3A for Hive schema-path creation and
+Trino's S3-compatible filesystem for Iceberg reads and writes. See the
+[downstream runbook](../deploy/optional/analytics/downstream/README.md) for
+image import, secret provisioning, application order, and the synthetic
+full-loop rehearsal.
+
+The application outbox remains disabled and both publisher and downstream
+schedules remain suspended until an operator intentionally activates the
+optional overlays. The full-platform restore evidence currently covers the
+previous SQLite REST catalog; include the new Hive Metastore PostgreSQL data
+and RustFS lake in a backup and restore rehearsal before production analytics
+is enabled. Do not point the publisher at a public or shared broker.

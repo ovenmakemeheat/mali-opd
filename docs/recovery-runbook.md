@@ -99,6 +99,14 @@ Iceberg snapshots are operator-triggered and are not yet on a recurring
 schedule. RustFS and the restore target remain on CachyOS with the app, so host
 loss still requires another failure domain.
 
+The Hive-backed analytics layout is not part of the December full-platform
+archive: that evidence restored the prior SQLite REST catalog. Before enabling
+analytics ingestion, back up the Hive Metastore PostgreSQL database together
+with the separate analytics RustFS warehouse and rehearse restoring both into
+isolated targets before checking the tables through Trino. The app outbox,
+publisher, and analytics batch schedules must remain disabled until that
+catalog-plus-data restore path is recorded.
+
 The optional Kubernetes backup CronJob in `deploy/optional/recovery/` remains
 suspended and unapplied. The active backup schedule is the CachyOS systemd
 timer; do not switch the live path to the Kubernetes job without adapting it

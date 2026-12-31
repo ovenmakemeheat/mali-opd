@@ -1,0 +1,165 @@
+services:
+  metastore-db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${METASTORE_DB_NAME:?set METASTORE_DB_NAME}
+      POSTGRES_USER: ${METASTORE_DB_USER:?set METASTORE_DB_USER}
+      POSTGRES_PASSWORD: ${METASTORE_DB_PASSWORD:?set METASTORE_DB_PASSWORD}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - metastore-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  hive-metastore:
+    image: mali-opd-hive-metastore:4.1.0
+    depends_on:
+      metastore-db:
+        condition: service_healthy
+    environment:
+      SERVICE_NAME: metastore
+      DB_DRIVER: postgres
+      SERVICE_OPTS: ${HIVE_SERVICE_OPTS:?set HIVE_SERVICE_OPTS}
+      AWS_ENDPOINT_URL: http://analytics-lake:9000
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY}
+    volumes:
+      - ./hive-core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/9083'"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 30s
+
+  analytics-lake:
+    image: rustfs/rustfs@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    command: ["/data"]
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_ACCESS_KEY: ${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID}
+      RUSTFS_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY}
+      RUSTFS_SSE_S3_MASTER_KEY: ${RUSTFS_SSE_S3_MASTER_KEY:?set RUSTFS_SSE_S3_MASTER_KEY}
+    volumes:
+      - analytics-lake-data:/data
+
+  lake-bootstrap:
+    image: mali-opd-analytics-batch:lab
+    depends_on:
+      - analytics-lake
+    entrypoint: ["/home/airflow/analytics-venv/bin/python", "/opt/airflow/bootstrap_warehouse.py"]
+    environment:
+      AWS_ENDPOINT_URL: http://analytics-lake:9000
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY}
+
+  kafka:
+    image: confluentinc/cp-kafka:8.4.1
+    environment:
+      CLUSTER_ID: tnoz4iLA3pIqaJtwFxOT8Q
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_DEFAULT_REPLICATION_FACTOR: "1"
+      KAFKA_MIN_INSYNC_REPLICAS: "1"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_LOG_RETENTION_HOURS: "168"
+      KAFKA_LOG_RETENTION_BYTES: "1073741824"
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server kafka:9092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  schema-registry:
+    image: confluentinc/cp-schema-registry:8.4.1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18081:8081"
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR: "1"
+      SCHEMA_REGISTRY_SCHEMA_COMPATIBILITY_LEVEL: BACKWARD
+      SCHEMA_REGISTRY_HEAP_OPTS: -Xms256m -Xmx512m
+
+  kafka-rest:
+    image: confluentinc/cp-kafka-rest:8.4.1
+    depends_on:
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_started
+    ports:
+      - "127.0.0.1:18082:8082"
+    environment:
+      KAFKA_REST_HOST_NAME: kafka-rest
+      KAFKA_REST_LISTENERS: http://0.0.0.0:8082
+      KAFKA_REST_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
+      KAFKA_REST_SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      KAFKAREST_HEAP_OPTS: -Xms256m -Xmx512m
+
+  trino:
+    image: trinodb/trino:467
+    depends_on:
+      hive-metastore:
+        condition: service_healthy
+      analytics-lake:
+        condition: service_started
+    environment:
+      AWS_ENDPOINT_URL: http://analytics-lake:9000
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY}
+    volumes:
+      - ./trino-iceberg.properties:/etc/trino/catalog/iceberg.properties:ro
+    healthcheck:
+      test: ["CMD-SHELL", "/usr/bin/trino --server http://127.0.0.1:8080 --execute 'SELECT 1' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 60
+      start_period: 30s
+
+  airflow-batch:
+    image: mali-opd-analytics-batch:lab
+    profiles: [manual]
+    depends_on:
+      kafka:
+        condition: service_healthy
+      trino:
+        condition: service_healthy
+    entrypoint: ["bash", "-ec"]
+    command: ["airflow db migrate && airflow dags test mali_opd_note_events_batch"]
+    environment:
+      TRINO_HOST: trino
+      ANALYTICS_KAFKA_BROKERS: kafka:9092
+      ANALYTICS_KAFKA_TOPIC: mali.analytics.v1
+      ANALYTICS_KAFKA_CONSUMER_GROUP: mali-iceberg-v1
+      ICEBERG_WAREHOUSE_URI: s3://mali-opd-warehouse/iceberg
+
+volumes:
+  metastore-db:
+  analytics-lake-data:
+  kafka-data:

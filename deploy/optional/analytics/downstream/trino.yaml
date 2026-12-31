@@ -1,19 +1,3 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: trino-catalog-iceberg
-data:
-  iceberg.properties: |
-    connector.name=iceberg
-    iceberg.catalog.type=rest
-    iceberg.rest-catalog.uri=http://iceberg-rest.mali-opd.svc.cluster.local:8181
-    fs.native-s3.enabled=true
-    s3.path-style-access=true
-    s3.endpoint=${ENV:AWS_ENDPOINT_URL}
-    s3.region=${ENV:AWS_REGION}
-    s3.aws-access-key=${ENV:AWS_ACCESS_KEY_ID}
-    s3.aws-secret-key=${ENV:AWS_SECRET_ACCESS_KEY}
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -21,7 +5,7 @@ metadata:
   labels:
     app: trino
 spec:
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: trino
@@ -40,6 +24,23 @@ spec:
           envFrom:
             - secretRef:
                 name: mali-opd-analytics-storage
+          startupProbe:
+            httpGet:
+              path: /v1/info
+              port: http
+            failureThreshold: 60
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /v1/info
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /v1/info
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 30
           volumeMounts:
             - name: iceberg-catalog
               mountPath: /etc/trino/catalog/iceberg.properties

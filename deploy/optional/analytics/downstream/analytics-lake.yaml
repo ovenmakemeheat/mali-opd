@@ -1,0 +1,163 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: analytics-lake
+  labels:
+    app: mali-analytics-lake
+spec:
+  selector:
+    app: mali-analytics-lake
+  ports:
+    - name: s3
+      port: 9000
+      targetPort: s3
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mali-analytics-lake
+  labels:
+    app: mali-analytics-lake
+spec:
+  serviceName: analytics-lake
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mali-analytics-lake
+  template:
+    metadata:
+      labels:
+        app: mali-analytics-lake
+    spec:
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rustfs
+          image: rustfs/rustfs@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+          imagePullPolicy: IfNotPresent
+          args: ["/data"]
+          ports:
+            - containerPort: 9000
+              name: s3
+          env:
+            - name: RUSTFS_VOLUMES
+              value: /data
+            - name: RUSTFS_CONSOLE_ENABLE
+              value: "false"
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mali-opd-analytics-storage
+                  key: RUSTFS_ACCESS_KEY
+            - name: RUSTFS_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mali-opd-analytics-storage
+                  key: RUSTFS_SECRET_KEY
+            - name: RUSTFS_SSE_S3_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mali-opd-analytics-storage
+                  key: RUSTFS_SSE_S3_MASTER_KEY
+          startupProbe:
+            tcpSocket:
+              port: s3
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            tcpSocket:
+              port: s3
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: s3
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1
+              memory: 1Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        storageClassName: local-path
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mali-analytics-lake-bootstrap
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: mali-analytics-lake-bootstrap
+        analytics-lake-client: "true"
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 50000
+        runAsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: create-warehouse-bucket
+          image: mali-opd-analytics-batch:lab
+          imagePullPolicy: IfNotPresent
+          command: ["/home/airflow/analytics-venv/bin/python", "/opt/airflow/bootstrap_warehouse.py"]
+          env:
+            - name: AWS_ENDPOINT_URL
+              valueFrom:
+                secretKeyRef:
+                  name: mali-opd-analytics-storage
+                  key: AWS_ENDPOINT_URL
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: mali-opd-analytics-storage
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_REGION
+              valueFrom:
+                secretKeyRef:
+                  name: mali-opd-analytics-storage
+                  key: AWS_REGION
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mali-opd-analytics-storage
+                  key: AWS_SECRET_ACCESS_KEY
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi

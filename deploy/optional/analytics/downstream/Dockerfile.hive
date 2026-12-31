@@ -1,0 +1,16 @@
+# syntax=docker/dockerfile:1
+FROM apache/hive:4.1.0
+
+# Apache Hive's image already ships matching Hadoop 3.4.1 S3A jars, but its
+# Metastore service does not add the optional object-store jars to its classpath.
+ENV HADOOP_CLASSPATH=/opt/hadoop/share/hadoop/tools/lib/hadoop-aws-3.4.1.jar:/opt/hadoop/share/hadoop/tools/lib/bundle-2.24.6.jar
+
+# Hive's official Postgres metastore setup requires this JDBC driver in /opt/hive/lib.
+ADD --checksum=sha256:9776fca62dfc84f312d5c1aff9791f6f3cf56d518a8eca4a3a8dca7a95ef8881 \
+    https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.15/postgresql-42.7.15.jar \
+    /opt/hive/lib/postgres.jar
+USER root
+RUN chmod 0644 /opt/hive/lib/postgres.jar \
+    && test -r /opt/hadoop/share/hadoop/tools/lib/hadoop-aws-3.4.1.jar \
+    && test -r /opt/hadoop/share/hadoop/tools/lib/bundle-2.24.6.jar
+USER hive

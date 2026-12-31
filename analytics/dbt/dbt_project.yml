@@ -10,6 +10,8 @@ clean-targets: ["target", "dbt_packages"]
 models:
   mali_opd_analytics:
     staging:
+      +schema: staging
       +materialized: view
     marts:
+      +schema: marts
       +materialized: table
