@@ -1,0 +1,106 @@
+name: mali-ai
+x-common: &common
+  DATABASE_URL: postgresql://postgres:${PG_PASS:?}@postgres:5432/postgres
+  NEXTAUTH_URL: http://localhost:3300
+  SALT: ${SALT:?}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?}
+  TELEMETRY_ENABLED: "false"
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_USER: langfuse
+  CLICKHOUSE_PASSWORD: ${CH_PASS:?}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: ${REDIS_PASS:?}
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${S3_PASS:?}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://storage:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${PG_PASS}
+    volumes: ["pg:/var/lib/postgresql/data"]
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server","--requirepass","${REDIS_PASS}"]
+  clickhouse:
+    mem_limit: 900m
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${CH_PASS}
+    volumes: ["ch:/var/lib/clickhouse"]
+  storage:
+    mem_limit: 320m
+    image: cgr.dev/chainguard/minio
+    entrypoint: ["/bin/sh","-ec","mkdir -p /data/langfuse && exec minio server /data"]
+    environment:
+      MINIO_ROOT_USER: langfuse
+      MINIO_ROOT_PASSWORD: ${S3_PASS}
+    volumes: ["events:/data"]
+  web:
+    mem_limit: 1300m
+    image: langfuse/langfuse:3
+    depends_on: [postgres,redis,clickhouse,storage]
+    restart: on-failure:3
+    ports: ["127.0.0.1:3300:3000"]
+    environment:
+      <<: *common
+      NODE_OPTIONS: --max-old-space-size=1024
+      NEXTAUTH_SECRET: ${AUTH_SECRET:?}
+      AUTH_DISABLE_SIGNUP: "true"
+      LANGFUSE_INIT_ORG_ID: mali
+      LANGFUSE_INIT_ORG_NAME: Mali
+      LANGFUSE_INIT_PROJECT_ID: gateway
+      LANGFUSE_INIT_PROJECT_NAME: Gateway
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LF_PUBLIC:?}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LF_SECRET:?}
+      LANGFUSE_INIT_USER_EMAIL: admin@mali.local
+      LANGFUSE_INIT_USER_NAME: operator
+      LANGFUSE_INIT_USER_PASSWORD: ${ADMIN_PASS:?}
+  worker:
+    mem_limit: 1100m
+    image: langfuse/langfuse-worker:3
+    depends_on: [web]
+    restart: on-failure:3
+    environment:
+      <<: *common
+      QUEUE_CONSUMER_OTEL_INGESTION_QUEUE_CONCURRENCY: "1"
+      NODE_OPTIONS: --max-old-space-size=800
+  loki:
+    image: grafana/loki:3.5.0
+    ports: ["127.0.0.1:3310:3100"]
+    volumes: ["logs:/loki"]
+  metrics:
+    image: prom/prometheus:v3.17.0
+    network_mode: host
+    command: ["--config.file=/etc/prometheus/ai.yml","--web.listen-address=127.0.0.1:3390","--storage.tsdb.retention.time=24h"]
+    volumes: ["./prometheus.yml:/etc/prometheus/ai.yml:ro", "./alerts.yml:/etc/prometheus/alerts.yml:ro"]
+  dashboard:
+    image: grafana/grafana:13.4.0
+    network_mode: host
+    environment:
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: "3391"
+      GF_SECURITY_ADMIN_PASSWORD: ${ADMIN_PASS}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      TEMPO_URL: ${TEMPO_URL:-http://127.0.0.1:3200}
+    volumes:
+      - ./datasources.yml:/etc/grafana/provisioning/datasources/ai.yaml:ro
+      - ./dashboards.yml:/etc/grafana/provisioning/dashboards/ai.yaml:ro
+      - ./gateway.json:/etc/mali/gateway.json:ro
+  pyroscope:
+    image: grafana/pyroscope:1.14.0
+    profiles: [profiling]
+    ports: ["127.0.0.1:4040:4040"]
+volumes:
+  pg:
+  ch:
+  events:
+  logs:

@@ -1,0 +1,5 @@
+evidently==0.7.23
+mlflow-skinny==3.19.0
+pandas==2.3.3
+alembic>=1.14,<2
+sqlalchemy>=2,<3

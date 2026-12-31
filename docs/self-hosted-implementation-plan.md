@@ -1,6 +1,24 @@
-# Mali OPD self-hosted implementation plan
+# Mali OPD AI/ML platform implementation plan
 
-The first deliverable is a reachable Mali OPD deployment that can complete a synthetic consultation from a separate client and survive a restart. Build release, evaluation, observability, analytics, and recovery capabilities around that workflow.
+## Active roadmap for ML engineering and AI telemetry
+
+The [AI platform runbook](ai-platform.md) covers the synthetic release workflow. Keep OpenRouter as the hosted inference provider. Historical deployment evidence follows below.
+
+| Phase | Deliverable | Acceptance evidence |
+| --- | --- | --- |
+| A | Hono gateway and shared client | Separate workload keys, bounded retries, limits and circuit breaker |
+| B | OpenTelemetry | Logical request with child provider attempts and usage |
+| C | Self-hosted Langfuse | Inspect versioned synthetic generations without exporting raw content |
+| D | Loki, Tempo and Grafana | Correlate attempt logs and traces by trace ID |
+| E | MLflow comparison | Paired synthetic scores and a failing regression gate |
+| F | Evidently | Detect an injected distribution shift and rerun comparison |
+| G | Synthetic experiment | Stable cohort assignment, candidate failure and baseline recovery |
+| H | Optional Pyroscope | Local profiling on demand |
+| I | Optional vLLM | Existing CPU experiment stays last and disabled |
+
+Only claim demonstrated outcomes. Keep clinical traffic separate from candidate routing and synthetic fixtures. The deployment and recovery history below remains applicable.
+
+## Existing self-hosted platform and historical evidence
 
 ## Target stack
 
@@ -12,7 +30,7 @@ The first deliverable is a reachable Mali OPD deployment that can complete a syn
 | Portal | Backstage software catalog for the live application and self-hosted platform |
 | AI | OpenRouter-hosted LLM and transcription by default, browser Web Speech API as an option, existing TypeScript evaluation runner, MLflow and k6 |
 | Observability | OpenTelemetry, Prometheus, Tempo and Grafana |
-| Analytics | PostgreSQL outbox, Kafka and schema registry, Airflow, S3-compatible object storage, Iceberg with REST catalog, Trino and dbt. Hive Metastore is optional |
+| Analytics | PostgreSQL outbox, Kafka and schema registry, Airflow, Hive Metastore backed by PostgreSQL, Iceberg in a RustFS S3-compatible lake, Trino and dbt |
 | Recovery | Encrypted PostgreSQL and platform archives in a local RustFS container on CachyOS, with a restore runbook |
 
 ## 1. Deploy a reachable baseline
@@ -127,11 +145,11 @@ Publish allowlisted events through a PostgreSQL outbox into Kafka with schema co
 - With `ANALYTICS_OUTBOX_ENABLED=true`, saving notes atomically writes an outbox event with note counts only. It is explicitly `false` in the CachyOS ConfigMap until a private broker and publisher schedule are configured. The event excludes note text, transcript, patient/session/user identifiers, and clinical facts.
 - The outbox publisher locks a bounded batch, posts records to Kafka REST Proxy using the stable event ID as the key, checks the broker acknowledgement, and marks delivery only after acknowledgement. Failed events retain a bounded error code and stop after 20 attempts.
 - `analytics/schemas/outbox-event-v1.json` defines the JSON Schema contract; `scripts/register-analytics-schema.sh` checks backward compatibility before registration. Consumers must deduplicate by event ID because a crash after broker acknowledgement can replay.
-- `deploy/optional/analytics/` defines a one-node lab Kafka KRaft broker, Schema Registry with `BACKWARD` compatibility, private REST Proxy, topic bootstrap Job, and a five-minute publisher CronJob that is suspended by default. The overlay is excluded from base and production Kustomize paths; `ANALYTICS_OUTBOX_ENABLED` remains false. The Kubernetes overlay has not been applied.
+- `deploy/optional/analytics/` defines a one-node lab Kafka KRaft broker, Schema Registry with `BACKWARD` compatibility, private REST Proxy, topic bootstrap Job, and a five-minute publisher CronJob that is suspended by default. The overlay is excluded from base and production Kustomize paths. It was applied to CachyOS on December 27, 2026, for a bounded synthetic downstream rehearsal; `ANALYTICS_OUTBOX_ENABLED` remains false and both publisher and batch CronJobs remain suspended.
 - The overlay disables Kubernetes service links because the injected `SCHEMA_REGISTRY_PORT` and `KAFKA_REST_PORT` variables stop the Confluent images from starting. The publisher image is a placeholder to set at activation.
-- `deploy/optional/analytics/downstream/` adds optional, scaled-to-zero manifests for Iceberg REST catalog, Trino, and a suspended Airflow bounded-batch CronJob. The Airflow tasks run a bounded Kafka consumer, a Trino Iceberg merge, and dbt build. Kafka offsets advance after a successful merge. The batch image built, Airflow loaded the DAG, dbt parsed the project, and Kustomize rendered the overlay. A live Docker rehearsal on CachyOS used a persistent SQLite catalog and a dedicated warehouse bucket in local RustFS. It wrote 100 Kafka events in 12.82 seconds and replayed them in 4.46 seconds. The table stayed at 100 events and 200 notes. Both dbt models, all six data tests, and the source freshness check passed. Recreating the catalog against the same volume preserved the totals, and a full Airflow DAG run succeeded. `scripts/verify-analytics-replay.ts` also deduplicated 5,000 synthetic events and returned identical replay totals.
+- `deploy/optional/analytics/downstream/` provides Hive Metastore backed by a dedicated PostgreSQL 18 PVC, a separate RustFS lake PVC, Trino's Hive-backed Iceberg catalog, and a suspended Airflow batch DAG. The DAG consumes bounded Kafka batches, creates its schema at the explicit S3 warehouse URI, merges by event ID, checks source freshness, builds dbt models, and runs six data tests. A separate Hive image adds the PostgreSQL JDBC driver; `scripts/provision-analytics-secrets.sh` creates dedicated lake and metastore Secrets without putting credentials in Git. The isolated Docker rehearsal passed, and the deployed CachyOS K3s rehearsal passed on December 27, 2026: the same synthetic event was published at offsets 0 and 1, both Airflow runs passed all 8 dbt build steps, Trino showed one event row after replay, and the mart showed one unique event and two notes. The exact event, job names, and table location are recorded in the downstream README. Kustomize renders this optional overlay; it remains excluded from base and production paths.
 - A separate isolated Docker check exercised the real PostgreSQL note-save transaction, publisher, Kafka REST Proxy, and Kafka broker. One synthetic note created an outbox payload containing only `noteCount` and `populatedNoteCount`; the publisher received one broker acknowledgement and marked the row published. A second run published zero records. An invalid payload containing an extra synthetic patient identifier was rejected, its attempt count became 1 with `schema_validation_failed`, and the Kafka topic offset remained 1. The sentinel note body never appeared in Kafka. Temporary containers and network were removed.
-- Production and Kubernetes scheduling remain disabled. The app ConfigMap keeps `ANALYTICS_OUTBOX_ENABLED=false`; the publisher and downstream CronJobs remain suspended. The live Docker tests establish the event and replay path without activating analytics on clinical sessions. Any activation still needs a reviewed analytics data-retention policy and reserved K3s storage.
+- Production and Kubernetes scheduling remain disabled. The app ConfigMap keeps `ANALYTICS_OUTBOX_ENABLED=false`; the publisher and downstream CronJobs remain suspended. The K3s rehearsal left one synthetic lake row and two Kafka records for the same event, which must be handled under an approved retention procedure before real ingestion. Activation also requires a reviewed analytics data-retention policy and a full backup/restore rehearsal covering the Hive metastore PostgreSQL PVC together with the analytics RustFS lake; current recovery evidence does not cover that deployed Hive layout.
 
 ## 6. Restore and prove recovery
 
@@ -154,9 +172,9 @@ Only after the hosted default and the preceding release, evaluation, observabili
 - `deploy/optional/vllm-experiment/` provides a scaled-to-zero vLLM CPU deployment for `HuggingFaceTB/SmolLM2-135M-Instruct`, pinned to vLLM 0.17.0 and excluded from base and production overlays. The CachyOS GTX 1050 is compute capability 6.1; vLLM's NVIDIA path requires 7.0 or higher, so the CPU image uses the host i7-9750H AVX2 CPU. See the [vLLM GPU requirements](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/) and [CPU installation guide](https://docs.vllm.ai/en/stable/getting_started/installation/cpu/).
 - The CPU image loaded the 135M model in an isolated Docker lab with a 2-CPU/4-GiB cap. The synthetic Thai cough case matched 2/2 keywords in 25.6 s; the English right-knee correction case matched 0/1 in 24.3 s. The result is recorded in the ignored local artifact `artifacts/phase3-evaluation/vllm-cpu.json`. The failed English correction and slow CPU response keep this model unsuitable for the default route. OpenRouter remains the application default; no local Whisper was added. The test container, network, and model cache were removed.
 
-## Remaining acceptance items
+## Separate operational and clinical acceptance items
 
 - A clinician must review the five judge cases and calibrate the rubric against human ratings. The automated judge is not clinical sign-off.
-- The full-platform component restore rehearsal passed. The daily systemd timer still backs up PostgreSQL only; Forgejo, Harbor, and Iceberg full-platform snapshots are operator-triggered.
+- The full-platform component restore rehearsal passed for the previous SQLite REST catalog. Before enabling the Hive-backed analytics path, include the Hive Metastore PostgreSQL database and the analytics RustFS lake in a fresh backup and isolated restore rehearsal. The daily systemd timer still backs up application PostgreSQL only; Forgejo, Harbor, and analytics full-platform snapshots are operator-triggered.
 - The selected RustFS target is local to CachyOS. Recovering from host loss requires another failure domain, which is outside the operator's chosen setup.
 - The vLLM experiment remains optional and must stay separate from the OpenRouter default route. The GPU is a GTX 1050 (compute capability 6.1), below vLLM's documented CUDA minimum; CPU compatibility and the synthetic quality result are recorded separately.

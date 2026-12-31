@@ -54,3 +54,4 @@ temp
 
 # VAD vendored runtime assets (regenerated from node_modules via copy:vad)
 apps/web/public/onnx
+artifacts/ai-runs/

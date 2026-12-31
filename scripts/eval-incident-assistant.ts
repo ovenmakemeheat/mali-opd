@@ -2,7 +2,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { env } from "@mali-opd/env/backend";
 import { z } from "zod";
-import { client, MODEL } from "../apps/backend/src/services/llm-client";
+import {
+	inferenceClient,
+	MODEL,
+} from "../apps/backend/src/services/llm-client";
 
 const root = resolve(import.meta.dir, "..");
 const runbookPath = resolve(root, "docs/incident-response-runbook.md");
@@ -384,7 +387,7 @@ async function askAssistant(
 	totalTokens?: number;
 }> {
 	const startedAt = performance.now();
-	const completion = await client.chat.completions.create({
+	const completion = await inferenceClient("incident").chat.completions.create({
 		model: MODEL,
 		temperature: 0,
 		max_tokens: 700,

@@ -37,7 +37,7 @@ flowchart LR
 | `packages/db` | Prisma schema, migrations, and PostgreSQL client |
 | `packages/auth`, `packages/env`, `packages/vad`, `packages/config` | Shared auth, environment validation, voice activity detection, and tooling |
 | `deploy` | K3s base, production, platform, and optional manifests |
-| `analytics` | Synthetic analytics event contract, dbt models, and related tooling |
+| `analytics` | Synthetic event contract, Hive-backed Iceberg lake manifests, dbt models, and related tooling |
 | `docs` | Architecture, evaluation, operations, and implementation guides |
 
 OpenRouter is the default backend inference route. The current default chat
@@ -140,9 +140,11 @@ secrets, and TLS keys are provisioned outside Git.
 
 - [Self-hosted implementation plan](docs/self-hosted-implementation-plan.md)
 - [Recovery runbook](docs/recovery-runbook.md)
+- [AI gateway, telemetry and model comparison](docs/ai-platform.md)
 - [Evaluation runbook](docs/evaluation-runbook.md)
 - [Observability runbook](docs/observability-runbook.md)
 - [Analytics deployment notes](deploy/optional/analytics/README.md)
+- [Hive and RustFS analytics lake runbook](deploy/optional/analytics/downstream/README.md)
 - [Platform and release setup](deploy/platform/README.md)
 
 Analytics and local-model manifests are optional and excluded from the default

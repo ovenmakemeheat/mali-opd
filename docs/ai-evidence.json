@@ -1,0 +1,12 @@
+{
+  "run_id": "7cf7dfc98baa407ab7eec2101eb4a6d4",
+  "dataset_sha": "6f71b06a408267f34b641b75ceb051ef8e020678a9f24b91afd28ce801aff1f2",
+  "scores": {
+    "baseline": [1, 1, 1, 1, 1],
+    "candidate": [1, 1, 1, 1, 1]
+  },
+  "inputs": {
+    "scripts/ai-comparison.py": "eaaaa8699e8a0c267583955d86cc78112c41c79c0438dc686191f5b47b09d6c8",
+    "deploy/optional/ai-platform/start.sh": "b156c308dc64c4b68a1956095e431a63f82e76cb94d13a7f8c9b37b9aa6d29b3"
+  }
+}

@@ -16,7 +16,7 @@ import type { KnowledgeBase } from "./knowledge-base";
 import { client, MODEL } from "./llm-client";
 import { finishSpan, recordLlmAttempt, startSpan } from "./telemetry";
 
-const MAX_RETRIES = 2;
+const MAX_RETRIES = process.env.AI_GATEWAY_URL ? 0 : 2;
 
 export type TranscriptionAttemptEvent = {
 	attempt: number;
@@ -68,11 +68,20 @@ export async function processTranscriptionWithLLM(
 			if (attempt < (options.syntheticTimeoutAttempts ?? 0)) {
 				throw new Error("Synthetic inference timeout");
 			}
-			const response = await client.chat.completions.create({
-				model: MODEL,
-				response_format: { type: "json_object" },
-				messages,
-			});
+			const response = await client.chat.completions.create(
+				{
+					model: MODEL,
+					response_format: { type: "json_object" },
+					messages,
+				},
+				process.env.AI_GATEWAY_URL
+					? {
+							headers: {
+								traceparent: "00-" + span.traceId + "-" + span.spanId + "-01",
+							},
+						}
+					: undefined
+			);
 
 			lastRaw = response.choices[0]?.message?.content ?? "{}";
 			const done = response.choices[0]?.finish_reason === "stop";

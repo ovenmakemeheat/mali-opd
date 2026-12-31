@@ -14,6 +14,8 @@ jobs:
     steps:
       - name: Check out source
         uses: https://data.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Verify paired AI evaluation evidence
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo python:3.12-alpine python scripts/ai-gate.py
       - name: Run lint, types, tests, builds, and backend smoke check
         run: bash scripts/ci-quality.sh
         env:

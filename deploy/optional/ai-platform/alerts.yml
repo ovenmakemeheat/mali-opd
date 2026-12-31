@@ -1,0 +1,12 @@
+groups:
+  - name: ai-gateway
+    rules:
+      - alert: MaliAIInputShift
+        expr: mali_ai_thai_share_shift > 0.25
+        for: 1m
+        annotations:
+          summary: "Thai-script share shifted by more than 25 percentage points for {{ $labels.workload }}"
+      - alert: MaliAICandidateRolledBack
+        expr: mali_ai_rollback == 1
+        annotations:
+          summary: Candidate disabled after malformed output

@@ -91,7 +91,8 @@ export function finishSpan(
 	statusCode: "ok" | "error" = "ok"
 ): void {
 	const endpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
-	if (!endpoint) {
+	const lf = process.env.AI_TRACE_URL;
+	if (!endpoint && !lf) {
 		return;
 	}
 
@@ -112,7 +113,13 @@ export function finishSpan(
 			{
 				resource: {
 					attributes: [
-						{ key: "service.name", value: { stringValue: "mali-opd-backend" } },
+						{
+							key: "service.name",
+							value: {
+								stringValue:
+									process.env.OTEL_SERVICE_NAME ?? "mali-opd-backend",
+							},
+						},
 						{
 							key: "service.version",
 							value: {
@@ -145,14 +152,29 @@ export function finishSpan(
 		],
 	};
 
-	void fetch(`${endpoint.replace(/\/$/, "")}/v1/traces`, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(payload),
-		signal: AbortSignal.timeout(1_500),
-	}).catch(() => {
-		// Telemetry export is best-effort and must not affect consultation flow.
-	});
+	for (const url of [
+		endpoint && endpoint.replace(/\/$/, "") + "/v1/traces",
+		lf,
+	]) {
+		if (!url) continue;
+		const headers: Record<string, string> = {
+			"Content-Type": "application/json",
+		};
+		if (url === lf)
+			headers.Authorization =
+				"Basic " +
+				Buffer.from(
+					process.env.LF_PUBLIC + ":" + process.env.LF_SECRET
+				).toString("base64");
+		void fetch(url, {
+			method: "POST",
+			headers,
+			body: JSON.stringify(payload),
+			signal: AbortSignal.timeout(1_500),
+		}).catch(() => {
+			// Export is best effort.
+		});
+	}
 }
 
 function escapeLabel(value: string): string {
